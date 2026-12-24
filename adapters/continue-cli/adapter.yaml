@@ -1,0 +1,11 @@
+tool: continue-cli
+surface_class: HeadlessCli
+tier_b1: Supported
+tier_b2: Supported
+status: BaselineCohort
+binary: cn
+base_url_env: OPENAI_BASE_URL
+command: cn
+api_dialect: openai
+api_key_env: OPENAI_API_KEY
+probe_args: -p

@@ -42,7 +42,7 @@ fn resolve_adapter_path(spec: &str) -> PathBuf {
 
 fn cmd_doctor(as_json: bool) -> ExitCode {
     let tools = [
-        "claude", "codex", "opencode", "gemini", "qwen", "cursor", "zed", "srx",
+        "claude", "codex", "opencode", "gemini", "qwen", "cn", "cline", "cursor", "zed", "srx",
     ];
     if as_json {
         let mut detected = BTreeMap::new();

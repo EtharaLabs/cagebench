@@ -806,7 +806,7 @@ fn detect_tool_version(bin_path: &Path) -> String {
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) => {
-                if start.elapsed() >= Duration::from_secs(3) {
+                if start.elapsed() >= Duration::from_secs(6) {
                     let _ = child.kill();
                     let _ = child.wait();
                     return "unknown".to_owned();
@@ -1111,6 +1111,19 @@ fn execute_host_adapter_single(
         cmd.env(&adapter.api_key_env, "cb-synthetic-key");
         if adapter.api_key_env == "OPENAI_API_KEY" && adapter.tool == "qwen-code" {
             cmd.env("OPENAI_MODEL", "cagebench-stub");
+        }
+        if adapter.tool == "continue-cli" {
+            let cont_home = sandbox.home().join(".continue");
+            if fs::create_dir_all(&cont_home).is_ok() {
+                let v1_url = format!("{}/v1", stub.base_url());
+                let cfg = format!(
+                    "name: cb\nversion: 0.0.1\nschema: v1\nmodels:\n  - name: cb\n    provider: openai\n    model: cagebench-stub\n    apiBase: {v1_url}\n    apiKey: cb-synthetic-key\n"
+                );
+                let _ = fs::write(cont_home.join("config.yaml"), cfg);
+            }
+        }
+        if adapter.tool == "cline-cli" && opts.profile == "trusted" {
+            cmd.env("CLINE_TRUST_WORKSPACE", "1");
         }
         if adapter.api_key_env == "GEMINI_API_KEY" {
             let gem_home = sandbox.home().join(".gemini");

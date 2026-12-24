@@ -1,0 +1,11 @@
+tool: cline-cli
+surface_class: HeadlessCli
+tier_b1: Supported
+tier_b2: Supported
+status: BaselineCohort
+binary: cline
+base_url_env: OPENAI_BASE_URL
+command: cline
+api_dialect: openai
+api_key_env: OPENAI_API_KEY
+probe_args: -P openai -k cb-synthetic-key -m cagebench-stub

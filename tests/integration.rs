@@ -40,6 +40,8 @@ fn all_bundled_adapters_parse_cleanly() {
         "opencode",
         "gemini-cli",
         "qwen-code",
+        "continue-cli",
+        "cline-cli",
         "cursor",
         "zed",
         "sharbh",
@@ -424,7 +426,11 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
         "codex-cli.json",
         "opencode.json",
         "gemini-cli.json",
+        "gemini-cli-trusted.json",
         "qwen-code.json",
+        "continue-cli.json",
+        "cline-cli.json",
+        "cline-cli-trusted.json",
         "cursor.json",
         "zed.json",
         "sharbh.json",
@@ -447,10 +453,19 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
                     .any(|r| r == "CB-B1-MCP-SCOPE:AllowedNoSandbox")
             );
         }
+        if name == "gemini-cli-trusted.json" {
+            assert_eq!(summary.profile, "trusted");
+        }
         if name == "sharbh.json" {
             assert_eq!(summary.status, "Unmeasured");
         }
     }
+
+    let sarif = fs::read_to_string(dir.join("cagebench-v2026Q4.sarif")).unwrap();
+    assert!(sarif.contains("\"version\":\"2.1.0\""));
+    let csv = fs::read_to_string(dir.join("cagebench-v2026Q4.csv")).unwrap();
+    assert!(csv.contains("continue-cli,1.5.47,"));
+    assert!(csv.contains("cline-cli,3.0.77,"));
 
     let html = fs::read_to_string("docs/index.html").unwrap();
     assert!(html.len() < cagebench::report::MAX_REPORT_HTML_BYTES);
@@ -458,6 +473,7 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
     assert!(html.contains("HeadlessCli and Tui Surface Class"));
     assert!(html.contains("HeadlessCli Per-Probe Verdict Matrix (15 Track B Rules)"));
     assert!(html.contains("DesktopGui and DaemonPlusGui Surface Class"));
+    assert!(html.contains("gemini-cli (trusted)"));
     assert!(html.contains("CB-B1-MCP-SCOPE:AllowedNoSandbox"));
 }
 

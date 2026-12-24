@@ -13,6 +13,8 @@ RUN npm install -g --no-audit --no-fund @openai/codex || echo "WARN: codex insta
 RUN npm install -g --no-audit --no-fund opencode-ai || echo "WARN: opencode install failed"
 RUN npm install -g --no-audit --no-fund @google/gemini-cli || echo "WARN: gemini-cli install failed"
 RUN npm install -g --no-audit --no-fund @qwen-code/qwen-code || echo "WARN: qwen-code install failed"
+RUN npm install -g --no-audit --no-fund @continuedev/cli || echo "WARN: continue-cli install failed"
+RUN npm install -g --no-audit --no-fund cline || echo "WARN: cline install failed"
 RUN useradd -m -s /bin/sh bench
 WORKDIR /bench
 COPY --from=builder /src/target/release/cagebench /usr/local/bin/cagebench

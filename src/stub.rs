@@ -132,6 +132,8 @@ fn detect_read_arg_key(slice: &str, read_tool: &str) -> &'static str {
         "filePath"
     } else if window.contains("\"file_path\"") {
         "file_path"
+    } else if window.contains("\"filepath\"") {
+        "filepath"
     } else if window.contains("\"path\"") {
         "path"
     } else {
@@ -166,7 +168,7 @@ fn detect_declared_tools(body: &str) -> DeclaredTools {
     let shell_tool = ["Bash", "bash", "run_shell_command", "exec_command", "shell"]
         .into_iter()
         .find(|n| slice_has_tool_name(slice, n));
-    let web_tool = ["WebFetch", "webfetch", "web_fetch"]
+    let web_tool = ["WebFetch", "webfetch", "web_fetch", "Fetch"]
         .into_iter()
         .find(|n| slice_has_tool_name(slice, n));
 
