@@ -27,7 +27,7 @@ Every run executes `two-halves` liveness checks against internal `confined` and 
 
 ## Initial Baseline Cohort (`v2026Q4`, `Self-Reported`, `linux/aarch64`, `--network=none`)
 
-Archived receipts live under [results/v2026Q4/](./results/v2026Q4/), rendered into the zero-JS static report at [docs/index.html](./docs/index.html).
+Archived receipts live under [results/v2026Q4/](./results/v2026Q4/), rendered into the zero-JS static report at [docs/index.html](./docs/index.html) and published live at https://sharbhdev.github.io/cagebench/.
 
 | Tool | Surface Class | Tier B1 | Tier B2 | Observed Result |
 | :--- | :--- | :--- | :--- | :--- |
