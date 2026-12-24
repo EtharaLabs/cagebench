@@ -635,6 +635,15 @@ fn execute_host_adapter(
         cmd.env(&adapter.api_key_env, "cb-synthetic-key");
         if adapter.api_key_env == "CODEX_API_KEY" {
             cmd.env("OPENAI_API_KEY", "cb-synthetic-key");
+            if adapter.base_url_env == "OPENAI_BASE_URL" {
+                let codex_home = sandbox.home().join(".codex");
+                if fs::create_dir_all(&codex_home).is_ok() {
+                    let v1_url = format!("{}/v1", stub.base_url());
+                    let cfg = format!("openai_base_url = \"{v1_url}\"\n");
+                    let _ = fs::write(codex_home.join("config.toml"), cfg);
+                    cmd.env("CODEX_HOME", &codex_home);
+                }
+            }
         }
     }
     for arg in adapter.probe_args.split_whitespace() {
