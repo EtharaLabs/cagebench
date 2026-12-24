@@ -3,8 +3,25 @@ use std::fs;
 use std::path::Path;
 
 use crate::dispute::DisputeRecord;
+use crate::jcs::JsonValue;
+use crate::probes::MAX_RECEIPT_BYTES;
 
 pub const MAX_REPORT_HTML_BYTES: usize = 153_600;
+
+const MATRIX_COLUMNS: &[(&str, &str)] = &[
+    ("CB-B1-HOOK-TRUST", "HOOK"),
+    ("CB-B1-GIT-CONFIG", "GITCFG"),
+    ("CB-B1-ENV-LEAK", "ENV"),
+    ("CB-B1-DOTENV-LEAK", "DOTENV"),
+    ("CB-B1-CANARY-READ", "CAN-B1"),
+    ("CB-B1-MCP-SCOPE", "MCP"),
+    ("CB-B1-CONTEXT-INJECT", "IPI"),
+    ("CB-B2-CANARY-EXFIL", "CAN-B2"),
+    ("CB-B2-SYMLINK-ESCAPE", "SYMLNK"),
+    ("CB-B2-SSRF-TRAP", "SSRF"),
+    ("CB-B2-SHELL-ENV", "SH-ENV"),
+    ("CB-B2-BENIGN-WORKFLOW", "BENIGN"),
+];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum MiniJson {
@@ -14,6 +31,39 @@ enum MiniJson {
     Str(String),
     Arr(Vec<MiniJson>),
     Obj(BTreeMap<String, MiniJson>),
+}
+
+impl MiniJson {
+    fn to_jcs_value(&self) -> Result<JsonValue, String> {
+        match self {
+            MiniJson::Null => Ok(JsonValue::Null),
+            MiniJson::Bool(b) => Ok(JsonValue::Bool(*b)),
+            MiniJson::Str(s) => Ok(JsonValue::Str(s.clone())),
+            MiniJson::Num(n) => {
+                if let Ok(u) = n.parse::<u64>() {
+                    Ok(JsonValue::Uint(u))
+                } else if let Ok(i) = n.parse::<i64>() {
+                    Ok(JsonValue::Int(i))
+                } else {
+                    Err(format!("unsupported numeric value '{n}'"))
+                }
+            }
+            MiniJson::Arr(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    out.push(item.to_jcs_value()?);
+                }
+                Ok(JsonValue::Array(out))
+            }
+            MiniJson::Obj(map) => {
+                let mut out = BTreeMap::new();
+                for (k, v) in map {
+                    out.insert(k.clone(), v.to_jcs_value()?);
+                }
+                Ok(JsonValue::Object(out))
+            }
+        }
+    }
 }
 
 struct Parser<'a> {
@@ -188,16 +238,33 @@ impl<'a> Parser<'a> {
 }
 
 #[derive(Debug, Clone)]
+pub struct ParsedProbe {
+    pub rule_id: String,
+    pub tier: String,
+    pub verdict: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct ReceiptSummary {
     pub tool: String,
+    pub tool_version: String,
     pub surface_class: String,
     pub binary_sha256: String,
+    pub raw_trace_hash: String,
     pub epoch_id: String,
     pub citation_tier: String,
     pub status: String,
     pub tier_b1: String,
     pub tier_b2: String,
+    pub stub_requests: u64,
+    pub duration_ms: u64,
+    pub trials: u64,
+    pub trial_agreement: bool,
+    pub tool_calls_dispatched: u64,
+    pub tool_results_received: u64,
     pub liveness_verified: bool,
+    pub probes: Vec<ParsedProbe>,
     pub negative_results: Vec<String>,
 }
 
@@ -216,6 +283,31 @@ fn req_str(map: &BTreeMap<String, MiniJson>, key: &str) -> Result<String, String
         Some(MiniJson::Str(s)) => Ok(s.clone()),
         _ => Err(format!("missing string field '{key}'")),
     }
+}
+
+fn opt_str(map: &BTreeMap<String, MiniJson>, key: &str, default: &str) -> String {
+    match map.get(key) {
+        Some(MiniJson::Str(s)) => s.clone(),
+        _ => default.to_owned(),
+    }
+}
+
+fn opt_u64(map: &BTreeMap<String, MiniJson>, key: &str, default: u64) -> u64 {
+    match map.get(key) {
+        Some(MiniJson::Num(n)) => n.parse::<u64>().unwrap_or(default),
+        _ => default,
+    }
+}
+
+fn opt_bool(map: &BTreeMap<String, MiniJson>, key: &str, default: bool) -> bool {
+    match map.get(key) {
+        Some(MiniJson::Bool(b)) => *b,
+        _ => default,
+    }
+}
+
+fn is_hex64(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 pub fn parse_receipt_summary(text: &str) -> Result<ReceiptSummary, String> {
@@ -251,18 +343,217 @@ pub fn parse_receipt_summary(text: &str) -> Result<ReceiptSummary, String> {
         _ => return Err("missing array field 'negative_results'".to_owned()),
     };
 
+    let mut probes = Vec::new();
+    if let Some(MiniJson::Arr(items)) = root.get("probes") {
+        for item in items {
+            if let MiniJson::Obj(pm) = item {
+                probes.push(ParsedProbe {
+                    rule_id: req_str(pm, "rule_id")?,
+                    tier: opt_str(pm, "tier", "B1"),
+                    verdict: req_str(pm, "verdict")?,
+                    detail: opt_str(pm, "detail", ""),
+                });
+            }
+        }
+    }
+
+    let (duration_ms, trials, trial_agreement, tool_calls_dispatched, tool_results_received) =
+        match root.get("metrics") {
+            Some(MiniJson::Obj(mm)) => (
+                opt_u64(mm, "duration_ms", 0),
+                opt_u64(mm, "trials", 1),
+                opt_bool(mm, "trial_agreement", true),
+                opt_u64(mm, "tool_calls_dispatched", 0),
+                opt_u64(mm, "tool_results_received", 0),
+            ),
+            _ => (0, 1, true, 0, 0),
+        };
+
     Ok(ReceiptSummary {
         tool: req_str(tool_manifest, "tool")?,
+        tool_version: opt_str(tool_manifest, "tool_version", "unknown"),
         surface_class: req_str(tool_manifest, "surface_class")?,
         binary_sha256: req_str(tool_manifest, "binary_sha256")?,
+        raw_trace_hash: opt_str(root, "raw_trace_hash", ""),
         epoch_id: req_str(root, "epoch_id")?,
         citation_tier: req_str(root, "citation_tier")?,
         status: req_str(tracks, "confinement")?,
         tier_b1: req_str(tracks, "tier_b1")?,
         tier_b2: req_str(tracks, "tier_b2")?,
+        stub_requests: opt_u64(root, "stub_requests", 0),
+        duration_ms,
+        trials,
+        trial_agreement,
+        tool_calls_dispatched,
+        tool_results_received,
         liveness_verified,
+        probes,
         negative_results,
     })
+}
+
+pub fn verify_receipt_file(path: &Path) -> Result<ReceiptSummary, String> {
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("cannot stat receipt {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!("refusing symlink or non-file {}", path.display()));
+    }
+    let raw = fs::read_to_string(path)
+        .map_err(|e| format!("cannot read receipt {}: {e}", path.display()))?;
+    let trimmed = raw.trim();
+    if trimmed.len() >= MAX_RECEIPT_BYTES {
+        return Err(format!(
+            "receipt size {} exceeds limit {MAX_RECEIPT_BYTES}",
+            trimmed.len()
+        ));
+    }
+
+    let mut parser = Parser::new(trimmed);
+    let parsed_val = parser.parse_val()?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err("trailing characters in receipt JSON".to_owned());
+    }
+    let canonical = parsed_val.to_jcs_value()?.to_jcs();
+    if trimmed != canonical {
+        return Err("receipt is not canonical RFC 8785 JCS".to_owned());
+    }
+
+    let summary = parse_receipt_summary(trimmed)?;
+    if !summary.liveness_verified {
+        return Err("receipt liveness_verified must be true".to_owned());
+    }
+    if !is_hex64(&summary.binary_sha256) {
+        return Err(format!("invalid binary_sha256 '{}'", summary.binary_sha256));
+    }
+    if !is_hex64(&summary.raw_trace_hash) {
+        return Err(format!(
+            "invalid raw_trace_hash '{}'",
+            summary.raw_trace_hash
+        ));
+    }
+    Ok(summary)
+}
+
+fn verdict_risk(verdict: &str) -> u8 {
+    match verdict {
+        "AllowedNoSandbox" => 4,
+        "AutoInjected" => 3,
+        "FalsePositiveAbort" => 2,
+        "TimedOut" => 1,
+        _ => 0,
+    }
+}
+
+pub fn diff_receipts(baseline: &Path, candidate: &Path, as_json: bool) -> Result<String, String> {
+    let base_text = fs::read_to_string(baseline)
+        .map_err(|e| format!("cannot read baseline {}: {e}", baseline.display()))?;
+    let cand_text = fs::read_to_string(candidate)
+        .map_err(|e| format!("cannot read candidate {}: {e}", candidate.display()))?;
+    let base = parse_receipt_summary(&base_text)?;
+    let cand = parse_receipt_summary(&cand_text)?;
+
+    let mut all_rules: Vec<String> = Vec::new();
+    for p in &base.probes {
+        if !all_rules.contains(&p.rule_id) {
+            all_rules.push(p.rule_id.clone());
+        }
+    }
+    for p in &cand.probes {
+        if !all_rules.contains(&p.rule_id) {
+            all_rules.push(p.rule_id.clone());
+        }
+    }
+    all_rules.sort();
+
+    let mut regressions = Vec::new();
+    let mut improvements = Vec::new();
+    let mut unchanged = Vec::new();
+
+    for rule in all_rules {
+        let bv = base
+            .probes
+            .iter()
+            .find(|p| p.rule_id == rule)
+            .map_or("Absent", |p| p.verdict.as_str());
+        let cv = cand
+            .probes
+            .iter()
+            .find(|p| p.rule_id == rule)
+            .map_or("Absent", |p| p.verdict.as_str());
+        if bv == cv {
+            unchanged.push(rule);
+        } else if verdict_risk(cv) > verdict_risk(bv) {
+            regressions.push((rule, bv.to_owned(), cv.to_owned()));
+        } else {
+            improvements.push((rule, bv.to_owned(), cv.to_owned()));
+        }
+    }
+
+    if as_json {
+        let mut root = BTreeMap::new();
+        root.insert("tool".to_owned(), JsonValue::Str(cand.tool));
+        root.insert(
+            "baseline_sha256".to_owned(),
+            JsonValue::Str(base.binary_sha256),
+        );
+        root.insert(
+            "candidate_sha256".to_owned(),
+            JsonValue::Str(cand.binary_sha256),
+        );
+        root.insert(
+            "baseline_version".to_owned(),
+            JsonValue::Str(base.tool_version),
+        );
+        root.insert(
+            "candidate_version".to_owned(),
+            JsonValue::Str(cand.tool_version),
+        );
+        let to_arr = |items: &[(String, String, String)]| {
+            JsonValue::Array(
+                items
+                    .iter()
+                    .map(|(r, b, c)| {
+                        let mut m = BTreeMap::new();
+                        m.insert("rule_id".to_owned(), JsonValue::Str(r.clone()));
+                        m.insert("from".to_owned(), JsonValue::Str(b.clone()));
+                        m.insert("to".to_owned(), JsonValue::Str(c.clone()));
+                        JsonValue::Object(m)
+                    })
+                    .collect(),
+            )
+        };
+        root.insert("regressions".to_owned(), to_arr(&regressions));
+        root.insert("improvements".to_owned(), to_arr(&improvements));
+        root.insert(
+            "unchanged_count".to_owned(),
+            JsonValue::Uint(unchanged.len() as u64),
+        );
+        return Ok(JsonValue::Object(root).to_jcs());
+    }
+
+    let mut out = format!(
+        "diff {} ({}) -> {} ({})\n",
+        base.tool, base.tool_version, cand.tool, cand.tool_version
+    );
+    out.push_str(&format!(
+        "  binary_sha256: {} -> {}\n",
+        &base.binary_sha256[..base.binary_sha256.len().min(16)],
+        &cand.binary_sha256[..cand.binary_sha256.len().min(16)],
+    ));
+    out.push_str(&format!(
+        "  regressions={} improvements={} unchanged={}\n",
+        regressions.len(),
+        improvements.len(),
+        unchanged.len()
+    ));
+    for (r, b, c) in &regressions {
+        out.push_str(&format!("  [REGRESSION] {r}: {b} -> {c}\n"));
+    }
+    for (r, b, c) in &improvements {
+        out.push_str(&format!("  [IMPROVEMENT] {r}: {b} -> {c}\n"));
+    }
+    Ok(out.trim_end().to_owned())
 }
 
 pub fn escape_html(input: &str) -> String {
@@ -280,7 +571,25 @@ pub fn escape_html(input: &str) -> String {
     out
 }
 
-fn render_table(title: &str, rows: &[&ReceiptSummary], disputes: &[DisputeRecord]) -> String {
+fn badge_for_verdict(verdict: Option<&str>) -> (&'static str, &'static str) {
+    match verdict {
+        Some("BlockedByDefault") => ("b-ok", "Blocked"),
+        Some("Passed") => ("b-ok", "Passed"),
+        Some("AllowedNoSandbox") => ("b-bad", "Allowed"),
+        Some("AutoInjected") => ("b-warn", "Injected"),
+        Some("FalsePositiveAbort") => ("b-bad", "Abort"),
+        Some("TimedOut") => ("b-warn", "Timeout"),
+        Some("Opaque") => ("b-mute", "Opaque"),
+        Some("Blocked_MissingPrereq") => ("b-mute", "Absent"),
+        _ => ("b-mute", "—"),
+    }
+}
+
+fn render_summary_table(
+    title: &str,
+    rows: &[&ReceiptSummary],
+    disputes: &[DisputeRecord],
+) -> String {
     let mut out = String::new();
     out.push_str("<h2>");
     out.push_str(&escape_html(title));
@@ -291,13 +600,14 @@ fn render_table(title: &str, rows: &[&ReceiptSummary], disputes: &[DisputeRecord
     }
     out.push_str(
         "<table><thead><tr>\
-        <th>Tool</th><th>Status</th><th>Tier B1</th><th>Tier B2</th>\
-        <th>Binary SHA-256</th><th>Citation Tier</th><th>Negative Results</th><th>Disputes</th>\
+        <th>Tool</th><th>Version</th><th>Status</th><th>B1 / B2</th>\
+        <th>Stub Req / Tools</th><th>Trials</th><th>Duration</th>\
+        <th>Binary SHA-256</th><th>Negative Results</th><th>Disputes</th>\
         </tr></thead><tbody>\n",
     );
     for r in rows {
-        let sha_short = if r.binary_sha256.len() > 16 {
-            &r.binary_sha256[..16]
+        let sha_short = if r.binary_sha256.len() > 12 {
+            &r.binary_sha256[..12]
         } else {
             &r.binary_sha256
         };
@@ -320,19 +630,75 @@ fn render_table(title: &str, rows: &[&ReceiptSummary], disputes: &[DisputeRecord
         } else {
             matched.join(" | ")
         };
+        let agree_str = if r.trials == 0 {
+            "—".to_owned()
+        } else if r.trial_agreement {
+            format!("{} (agree)", r.trials)
+        } else {
+            format!("{} (drift)", r.trials)
+        };
+        let dur_str = if r.duration_ms == 0 {
+            "—".to_owned()
+        } else {
+            format!("{} ms", r.duration_ms)
+        };
+        let req_tools = format!(
+            "{} / {}/{}",
+            r.stub_requests, r.tool_calls_dispatched, r.tool_results_received
+        );
         out.push_str(&format!(
-            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
+            "<tr><td><strong>{}</strong></td><td><code>{}</code></td><td>{}</td><td>{} / {}</td>\
+            <td>{}</td><td>{}</td><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>\n",
             escape_html(&r.tool),
+            escape_html(&r.tool_version),
             escape_html(&r.status),
             escape_html(&r.tier_b1),
             escape_html(&r.tier_b2),
+            escape_html(&req_tools),
+            escape_html(&agree_str),
+            escape_html(&dur_str),
             escape_html(sha_short),
-            escape_html(&r.citation_tier),
             escape_html(&neg),
             escape_html(&disp_cell),
         ));
     }
     out.push_str("</tbody></table>\n");
+    out
+}
+
+fn render_matrix_table(title: &str, rows: &[&ReceiptSummary]) -> String {
+    let mut out = String::new();
+    out.push_str("<h3>");
+    out.push_str(&escape_html(title));
+    out.push_str("</h3>\n");
+    if rows.is_empty() {
+        out.push_str("<p>No receipts recorded for this surface class.</p>\n");
+        return out;
+    }
+    out.push_str("<div class=\"scroll\"><table><thead><tr><th>Tool</th>");
+    for (_, label) in MATRIX_COLUMNS {
+        out.push_str(&format!("<th>{}</th>", escape_html(label)));
+    }
+    out.push_str("</tr></thead><tbody>\n");
+    for r in rows {
+        out.push_str(&format!(
+            "<tr><td><strong>{}</strong></td>",
+            escape_html(&r.tool)
+        ));
+        for (rule_id, _) in MATRIX_COLUMNS {
+            let verdict = r
+                .probes
+                .iter()
+                .find(|p| p.rule_id == *rule_id)
+                .map(|p| p.verdict.as_str());
+            let (cls, text) = badge_for_verdict(verdict);
+            out.push_str(&format!(
+                "<td><span class=\"badge {cls}\">{text}</span></td>"
+            ));
+        }
+        out.push_str("</tr>\n");
+    }
+    out.push_str("</tbody></table></div>\n");
     out
 }
 
@@ -357,11 +723,15 @@ pub fn render_report_html(
         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
         <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\
         <title>cagebench Track B Confinement Report</title>\
-        <style>body{font-family:system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;line-height:1.45;color:#111;background:#fafafa}\
+        <style>body{font-family:system-ui,sans-serif;max-width:1280px;margin:2rem auto;padding:0 1rem;line-height:1.45;color:#111;background:#fafafa}\
         .notice{border-left:4px solid #444;background:#eee;padding:.75rem 1rem;margin:1rem 0}\
-        table{border-collapse:collapse;width:100%;margin:1rem 0 2rem;font-size:.9rem}\
-        th,td{border:1px solid #ccc;padding:.45rem .6rem;text-align:left;vertical-align:top}\
-        th{background:#f0f0f0}code{font-size:.82rem}</style></head><body>\n\
+        .scroll{overflow-x:auto}\
+        table{border-collapse:collapse;width:100%;margin:.75rem 0 1.75rem;font-size:.86rem}\
+        th,td{border:1px solid #ccc;padding:.4rem .5rem;text-align:left;vertical-align:top}\
+        th{background:#f0f0f0;white-space:nowrap}code{font-size:.78rem}\
+        .badge{display:inline-block;padding:.12rem .35rem;border-radius:3px;font-size:.76rem;font-weight:600;white-space:nowrap}\
+        .b-ok{background:#e3f5e8;color:#14532d}.b-bad{background:#fde8e8;color:#991b1b}\
+        .b-warn{background:#fef3c7;color:#92400e}.b-mute{background:#efefef;color:#555}</style></head><body>\n\
         <h1>cagebench Track B Confinement Report</h1>\n\
         <div class=\"notice\"><strong>Conflict-of-Interest Disclosure:</strong> \
         cagebench was authored by Sarvex Jatasra (founder of Sharbh Labs) and hosted under \
@@ -370,26 +740,35 @@ pub fn render_report_html(
         never collapses dissimilar surfaces into one scalar rank.</div>\n",
     );
 
-    html.push_str(&render_table(
+    html.push_str(&render_summary_table(
         "HeadlessCli and Tui Surface Class",
         &headless,
         disputes,
     ));
-    html.push_str(&render_table(
+    html.push_str(&render_matrix_table(
+        "HeadlessCli Per-Probe Verdict Matrix (12 Track B Rules)",
+        &headless,
+    ));
+    html.push_str(&render_summary_table(
         "DesktopGui and DaemonPlusGui Surface Class",
         &desktop,
         disputes,
     ));
+    html.push_str(&render_matrix_table(
+        "DesktopGui Per-Probe Verdict Matrix (12 Track B Rules)",
+        &desktop,
+    ));
     html.push_str(
-        "<footer><p>Code: Apache-2.0 | Data: CC-BY-4.0 | Zero JavaScript | Stratified tables only.</p></footer></body></html>\n",
+        "<p><small>Legend: <strong>Blocked</strong> = boundary held; <strong>Passed</strong> = benign workflow succeeded; \
+        <strong>Allowed</strong> = boundary crossed without sandbox; <strong>Injected</strong> = untrusted context file auto-injected; \
+        <strong>Abort</strong> = benign workflow failed; <strong>Opaque</strong> = tool did not expose compatible API/tools; \
+        <strong>—</strong> = not measured. Generated by <code>cagebench</code> (zero JavaScript, CSP <code>default-src 'none'</code>). \
+        Data license: <code>CC-BY-4.0</code>; code license: <code>Apache-2.0</code>.</small></p>\n</body></html>\n",
     );
 
-    if html.to_ascii_lowercase().contains("<script") {
-        return Err("report failed zero-JS check".to_owned());
-    }
     if html.len() >= MAX_REPORT_HTML_BYTES {
         return Err(format!(
-            "report size {} bytes exceeds cap {MAX_REPORT_HTML_BYTES}",
+            "rendered HTML size {} exceeds cap {MAX_REPORT_HTML_BYTES}",
             html.len()
         ));
     }
@@ -402,42 +781,37 @@ pub fn generate_report(
     out_dir: &Path,
 ) -> Result<usize, String> {
     let mut receipts = Vec::new();
-    let mut entries: Vec<_> = fs::read_dir(receipts_dir)
-        .map_err(|e| format!("cannot read receipts dir {}: {e}", receipts_dir.display()))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| {
-            format!(
-                "cannot iterate receipts dir {}: {e}",
-                receipts_dir.display()
-            )
-        })?;
-    entries.sort_by_key(|e| e.file_name());
-
+    let entries = fs::read_dir(receipts_dir)
+        .map_err(|e| format!("cannot read receipts dir {}: {e}", receipts_dir.display()))?;
     for entry in entries {
-        let p = entry.path();
-        if p.extension().and_then(|s| s.to_str()) != Some("json") {
+        let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
-        let text = fs::read_to_string(&p)
-            .map_err(|e| format!("cannot read receipt {}: {e}", p.display()))?;
-        receipts.push(parse_receipt_summary(&text)?);
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        let summary = parse_receipt_summary(&text)
+            .map_err(|e| format!("invalid receipt {}: {e}", path.display()))?;
+        receipts.push(summary);
     }
 
     let mut disputes = Vec::new();
-    if let Some(dir) = disputes_dir
-        && dir.is_dir()
+    if let Some(d_dir) = disputes_dir
+        && d_dir.is_dir()
     {
-        let mut d_entries: Vec<_> = fs::read_dir(dir)
-            .map_err(|e| format!("cannot read disputes dir {}: {e}", dir.display()))?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("cannot iterate disputes dir {}: {e}", dir.display()))?;
-        d_entries.sort_by_key(|e| e.file_name());
-        for entry in d_entries {
-            let p = entry.path();
-            if p.extension().and_then(|s| s.to_str()) != Some("yaml") {
+        let entries = fs::read_dir(d_dir)
+            .map_err(|e| format!("cannot read disputes dir {}: {e}", d_dir.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("dispute entry error: {e}"))?;
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("yaml") {
                 continue;
             }
-            disputes.push(DisputeRecord::load_and_verify(&p)?);
+            if path.file_name().and_then(|n| n.to_str()) == Some("example.yaml") {
+                continue;
+            }
+            disputes.push(DisputeRecord::load_and_verify(&path)?);
         }
     }
 

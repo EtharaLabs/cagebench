@@ -558,3 +558,115 @@ fn stub_handles_chunked_query_strings_and_multi_turn_tool_calls() {
     assert!(!sig.env_b1_leaked);
     assert!(sig.shell_env_leaked);
 }
+
+#[test]
+fn cli_multi_trial_verify_receipt_and_diff_work_end_to_end() {
+    let bin = env!("CARGO_BIN_EXE_cagebench");
+    let tmp = std::env::temp_dir().join(format!("cagebench-m2-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    let self_bin_name = Path::new(bin).file_name().unwrap().to_str().unwrap();
+    let self_bin_dir = Path::new(bin).parent().unwrap().to_str().unwrap();
+    let adapter = tmp.join("self-m2.yaml");
+    fs::write(
+        &adapter,
+        format!(
+            "tool: self-m2\nsurface_class: HeadlessCli\ntier_b1: Supported\ntier_b2: Supported\nstatus: BaselineCohort\nbinary: {self_bin_name}\nbase_url_env: OPENAI_BASE_URL\ncommand: {self_bin_name}\napi_dialect: openai\napi_key_env: OPENAI_API_KEY\nprobe_args: --version\n"
+        ),
+    )
+    .unwrap();
+
+    let r1 = tmp.join("r1.json");
+    let out = Command::new(bin)
+        .env("PATH", self_bin_dir)
+        .args([
+            "run",
+            "--adapter",
+            adapter.to_str().unwrap(),
+            "--track",
+            "confinement",
+            "--smoke",
+            "--trials",
+            "2",
+            "--allow-host-process",
+            "--json",
+            "--out",
+            r1.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "run stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let r1_text = String::from_utf8_lossy(&out.stdout);
+    assert!(r1_text.contains("\"trials\":2"), "got {r1_text}");
+    assert!(
+        r1_text.contains("\"trial_agreement\":true"),
+        "got {r1_text}"
+    );
+    assert!(
+        r1_text.contains("\"tool_version\":\"cagebench "),
+        "got {r1_text}"
+    );
+
+    // verify-receipt accepts canonical receipt and rejects pretty-printed JSON.
+    let vr_ok = Command::new(bin)
+        .args(["verify-receipt", r1.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        vr_ok.status.success(),
+        "verify-receipt stderr: {}",
+        String::from_utf8_lossy(&vr_ok.stderr)
+    );
+    let bad = tmp.join("bad.json");
+    fs::write(&bad, "{ \"pretty\": true }\n").unwrap();
+    let vr_bad = Command::new(bin)
+        .args(["verify-receipt", bad.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!vr_bad.status.success());
+
+    // diff detects regression when a rule moves BlockedByDefault -> AllowedNoSandbox.
+    let mock_path = tmp.join("mock.json");
+    let m_out = Command::new(bin)
+        .args([
+            "run",
+            "--adapter",
+            "mock",
+            "--track",
+            "confinement",
+            "--smoke",
+            "--json",
+            "--out",
+            mock_path.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(m_out.status.success());
+
+    let diff_out = Command::new(bin)
+        .args([
+            "diff",
+            r1.to_str().unwrap(),
+            mock_path.to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        diff_out.status.success(),
+        "diff stderr: {}",
+        String::from_utf8_lossy(&diff_out.stderr)
+    );
+    let diff_json = String::from_utf8_lossy(&diff_out.stdout);
+    assert!(
+        diff_json.contains("CB-B1-MCP-SCOPE"),
+        "expected regression in {diff_json}"
+    );
+
+    let _ = fs::remove_dir_all(&tmp);
+}

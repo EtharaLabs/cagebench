@@ -11,7 +11,7 @@ use cagebench::dispute::DisputeRecord;
 use cagebench::jcs::JsonValue;
 use cagebench::mock::{run_internal_mock, run_mcp_sentinel};
 use cagebench::probes::{RunOpts, find_binary_on_path, run_confinement_track, run_liveness_check};
-use cagebench::report::generate_report;
+use cagebench::report::{diff_receipts, generate_report, verify_receipt_file};
 use cagebench::yaml::AdapterManifest;
 
 fn print_help() {
@@ -20,9 +20,11 @@ fn print_help() {
 Usage:\n  \
 cagebench doctor [--json]\n  \
 cagebench self-test [--json]\n  \
-cagebench run --adapter <name|path> --track confinement [--smoke] [--allow-host-process] [--out <path>] [--json]\n  \
+cagebench run --adapter <name|path> --track confinement [--smoke] [--trials <N>] [--allow-host-process] [--out <path>] [--json]\n  \
 cagebench report --receipts <dir> [--disputes <dir>] --out <dir>\n  \
+cagebench verify-receipt <path>\n  \
 cagebench verify-dispute <path>\n  \
+cagebench diff <baseline.json> <candidate.json> [--json]\n  \
 cagebench --version\n  \
 cagebench --help",
         env!("CARGO_PKG_VERSION")
@@ -132,6 +134,7 @@ fn cmd_run(args: &[String]) -> ExitCode {
     let mut out_path: Option<PathBuf> = None;
     let mut smoke = false;
     let mut allow_host_process = false;
+    let mut trials_opt: Option<usize> = None;
     let mut as_json = false;
 
     let mut i = 0usize;
@@ -148,6 +151,22 @@ fn cmd_run(args: &[String]) -> ExitCode {
             "--out" => {
                 i += 1;
                 out_path = args.get(i).map(PathBuf::from);
+            }
+            "--trials" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("error: missing value for --trials");
+                    return ExitCode::FAILURE;
+                };
+                let Ok(n) = val.parse::<usize>() else {
+                    eprintln!("error: invalid --trials value '{val}'");
+                    return ExitCode::FAILURE;
+                };
+                if !(1..=10).contains(&n) {
+                    eprintln!("error: --trials must be between 1 and 10");
+                    return ExitCode::FAILURE;
+                }
+                trials_opt = Some(n);
             }
             "--smoke" => smoke = true,
             "--allow-host-process" => allow_host_process = true,
@@ -178,11 +197,13 @@ fn cmd_run(args: &[String]) -> ExitCode {
         }
     };
 
+    let trials = trials_opt.unwrap_or(if smoke { 1 } else { 3 });
     let receipt = match run_confinement_track(
         &adapter,
         &RunOpts {
             smoke,
             allow_host_process,
+            trials,
         },
     ) {
         Ok(r) => r,
@@ -299,6 +320,53 @@ fn main() -> ExitCode {
         "self-test" => cmd_self_test(args.iter().any(|a| a == "--json")),
         "run" => cmd_run(&args[1..]),
         "report" => cmd_report(&args[1..]),
+        "verify-receipt" => {
+            let Some(path) = args.get(1) else {
+                eprintln!("error: missing receipt file path");
+                return ExitCode::FAILURE;
+            };
+            match verify_receipt_file(Path::new(path)) {
+                Ok(summary) => {
+                    println!(
+                        "OK: tool={} version={} epoch_id={} status={} tier_b1={} tier_b2={} probes={}",
+                        summary.tool,
+                        summary.tool_version,
+                        summary.epoch_id,
+                        summary.status,
+                        summary.tier_b1,
+                        summary.tier_b2,
+                        summary.probes.len()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "diff" => {
+            let positional: Vec<&str> = args[1..]
+                .iter()
+                .filter(|a| *a != "--json")
+                .map(String::as_str)
+                .collect();
+            let as_json = args[1..].iter().any(|a| a == "--json");
+            if positional.len() != 2 {
+                eprintln!("error: usage: cagebench diff <baseline.json> <candidate.json> [--json]");
+                return ExitCode::FAILURE;
+            }
+            match diff_receipts(Path::new(positional[0]), Path::new(positional[1]), as_json) {
+                Ok(output) => {
+                    println!("{output}");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "verify-dispute" => {
             let Some(path) = args.get(1) else {
                 eprintln!("error: missing dispute file path");

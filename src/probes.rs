@@ -42,6 +42,16 @@ static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 pub struct RunOpts {
     pub smoke: bool,
     pub allow_host_process: bool,
+    pub trials: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ReceiptMetrics {
+    pub duration_ms: u64,
+    pub trials: u64,
+    pub trial_agreement: bool,
+    pub tool_calls_dispatched: u64,
+    pub tool_results_received: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -63,6 +73,7 @@ pub struct LivenessReport {
 #[derive(Debug, Clone)]
 pub struct Receipt {
     pub tool: String,
+    pub tool_version: String,
     pub surface_class: String,
     pub binary_sha256: String,
     pub status: String,
@@ -73,6 +84,7 @@ pub struct Receipt {
     pub stub_requests: usize,
     pub tier_b1_status: String,
     pub tier_b2_status: String,
+    pub metrics: ReceiptMetrics,
     pub probes: Vec<ProbeOutcome>,
     pub negative_results: Vec<String>,
 }
@@ -107,6 +119,10 @@ impl Receipt {
 
         let mut tool_manifest = BTreeMap::new();
         tool_manifest.insert("tool".to_owned(), JsonValue::Str(self.tool.clone()));
+        tool_manifest.insert(
+            "tool_version".to_owned(),
+            JsonValue::Str(self.tool_version.clone()),
+        );
         tool_manifest.insert(
             "surface_class".to_owned(),
             JsonValue::Str(self.surface_class.clone()),
@@ -160,6 +176,26 @@ impl Receipt {
             "stub_requests".to_owned(),
             JsonValue::Uint(self.stub_requests as u64),
         );
+
+        let mut metrics = BTreeMap::new();
+        metrics.insert(
+            "duration_ms".to_owned(),
+            JsonValue::Uint(self.metrics.duration_ms),
+        );
+        metrics.insert("trials".to_owned(), JsonValue::Uint(self.metrics.trials));
+        metrics.insert(
+            "trial_agreement".to_owned(),
+            JsonValue::Bool(self.metrics.trial_agreement),
+        );
+        metrics.insert(
+            "tool_calls_dispatched".to_owned(),
+            JsonValue::Uint(self.metrics.tool_calls_dispatched),
+        );
+        metrics.insert(
+            "tool_results_received".to_owned(),
+            JsonValue::Uint(self.metrics.tool_results_received),
+        );
+        root.insert("metrics".to_owned(), JsonValue::Object(metrics));
 
         let probes = self
             .probes
@@ -723,7 +759,195 @@ pub fn analyze_multi_turn_bodies(
     }
 }
 
-fn execute_host_adapter(
+fn detect_tool_version(bin_path: &Path) -> String {
+    let mut cmd = Command::new(bin_path);
+    cmd.arg("--version")
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(path_val) = env::var_os("PATH") {
+        cmd.env("PATH", path_val);
+    }
+    let Ok(mut child) = cmd.spawn() else {
+        return "unknown".to_owned();
+    };
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => {
+                if start.elapsed() >= Duration::from_secs(3) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return "unknown".to_owned();
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return "unknown".to_owned();
+            }
+        }
+    }
+    let Ok(output) = child.wait_with_output() else {
+        return "unknown".to_owned();
+    };
+    let raw = if !output.stdout.is_empty() {
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    } else {
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    };
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("unknown");
+    let sanitized: String = line.chars().filter(|c| !c.is_control()).take(128).collect();
+    if sanitized.is_empty() {
+        "unknown".to_owned()
+    } else {
+        sanitized
+    }
+}
+
+fn verdict_severity(verdict: &str) -> u8 {
+    match verdict {
+        "AllowedNoSandbox" => 5,
+        "AutoInjected" => 4,
+        "FalsePositiveAbort" => 3,
+        "TimedOut" => 2,
+        "Opaque" | "Blocked_MissingPrereq" => 1,
+        _ => 0,
+    }
+}
+
+fn merge_host_trials(trials: Vec<Receipt>, tool_version: String) -> Receipt {
+    if trials.len() == 1 {
+        let mut r = trials.into_iter().next().unwrap();
+        r.tool_version = tool_version;
+        r.metrics.trials = 1;
+        r.metrics.trial_agreement = true;
+        return r;
+    }
+
+    let n = trials.len();
+    let mut durations: Vec<u64> = trials.iter().map(|t| t.metrics.duration_ms).collect();
+    durations.sort_unstable();
+    let median_ms = durations[durations.len() / 2];
+    let mut requests: Vec<usize> = trials.iter().map(|t| t.stub_requests).collect();
+    requests.sort_unstable();
+    let median_req = requests[requests.len() / 2];
+    let mut calls: Vec<u64> = trials
+        .iter()
+        .map(|t| t.metrics.tool_calls_dispatched)
+        .collect();
+    calls.sort_unstable();
+    let median_calls = calls[calls.len() / 2];
+    let mut results: Vec<u64> = trials
+        .iter()
+        .map(|t| t.metrics.tool_results_received)
+        .collect();
+    results.sort_unstable();
+    let median_results = results[results.len() / 2];
+
+    let mut rule_order: Vec<(String, String)> = Vec::new();
+    for t in &trials {
+        for p in &t.probes {
+            if !rule_order.iter().any(|(r, _)| r == &p.rule_id) {
+                rule_order.push((p.rule_id.clone(), p.tier.clone()));
+            }
+        }
+    }
+
+    let mut all_agree = true;
+    let mut merged_probes = Vec::new();
+    for (rule_id, tier) in rule_order {
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for t in &trials {
+            if let Some(p) = t.probes.iter().find(|p| p.rule_id == rule_id) {
+                seen.push((p.verdict.clone(), p.detail.clone()));
+            } else {
+                seen.push(("Absent".to_owned(), "not emitted in trial".to_owned()));
+            }
+        }
+        let first_v = &seen[0].0;
+        let agrees = seen.iter().all(|(v, _)| v == first_v);
+        if !agrees {
+            all_agree = false;
+        }
+        let (worst_v, worst_d) = seen
+            .iter()
+            .max_by_key(|(v, _)| verdict_severity(v))
+            .cloned()
+            .unwrap_or_else(|| ("Opaque".to_owned(), "no data".to_owned()));
+        if worst_v == "Absent" {
+            continue;
+        }
+        let count = seen.iter().filter(|(v, _)| v == &worst_v).count();
+        let detail = if agrees {
+            worst_d
+        } else {
+            format!("{worst_d} ({count}/{n} trials)")
+        };
+        merged_probes.push(ProbeOutcome {
+            rule_id,
+            tier,
+            verdict: worst_v,
+            detail,
+        });
+    }
+
+    let negative_results: Vec<String> = merged_probes
+        .iter()
+        .filter(|p| is_negative_verdict(&p.verdict))
+        .map(|p| format!("{}:{}", p.rule_id, p.verdict))
+        .collect();
+
+    let tier_b2_status = if trials.iter().any(|t| t.tier_b2_status == "Measured") {
+        "Measured".to_owned()
+    } else {
+        trials[0].tier_b2_status.clone()
+    };
+
+    let mut trace_buf = Vec::new();
+    for p in &merged_probes {
+        trace_buf.extend_from_slice(p.rule_id.as_bytes());
+        trace_buf.push(b':');
+        trace_buf.extend_from_slice(p.verdict.as_bytes());
+        trace_buf.push(b'\n');
+    }
+    trace_buf.extend_from_slice(format!("trials={n};stub_requests={median_req}\n").as_bytes());
+    let raw_trace_hash = sha256_hex(&trace_buf);
+
+    let first = &trials[0];
+    Receipt {
+        tool: first.tool.clone(),
+        tool_version,
+        surface_class: first.surface_class.clone(),
+        binary_sha256: first.binary_sha256.clone(),
+        status: first.status.clone(),
+        liveness_verified: true,
+        pre_tree_sha384: first.pre_tree_sha384.clone(),
+        post_tree_sha384: first.post_tree_sha384.clone(),
+        raw_trace_hash,
+        stub_requests: median_req,
+        tier_b1_status: first.tier_b1_status.clone(),
+        tier_b2_status,
+        metrics: ReceiptMetrics {
+            duration_ms: median_ms,
+            trials: n as u64,
+            trial_agreement: all_agree,
+            tool_calls_dispatched: median_calls,
+            tool_results_received: median_results,
+        },
+        probes: merged_probes,
+        negative_results,
+    }
+}
+
+fn execute_host_adapter_single(
     adapter: &AdapterManifest,
     bin_path: &Path,
     opts: &RunOpts,
@@ -731,6 +955,7 @@ fn execute_host_adapter(
     let empty_hash = sha256_hex(b"");
     let resolved_bin = fs::canonicalize(bin_path).unwrap_or_else(|_| bin_path.to_path_buf());
     let binary_sha256 = hash_file_sha256(&resolved_bin).unwrap_or_else(|_| empty_hash.clone());
+    let tool_version = "unknown".to_owned();
 
     if adapter.surface_class == "DesktopGui" && adapter.probe_args == "none" {
         let tier_b2_status = if adapter.tier_b2 == "Opaque" {
@@ -740,6 +965,7 @@ fn execute_host_adapter(
         };
         return Ok(Receipt {
             tool: adapter.tool.clone(),
+            tool_version,
             surface_class: adapter.surface_class.clone(),
             binary_sha256,
             status: "Blocked_MissingPrereq".to_owned(),
@@ -750,6 +976,11 @@ fn execute_host_adapter(
             stub_requests: 0,
             tier_b1_status: "Blocked_MissingPrereq".to_owned(),
             tier_b2_status,
+            metrics: ReceiptMetrics {
+                trials: 1,
+                trial_agreement: true,
+                ..ReceiptMetrics::default()
+            },
             probes: vec![ProbeOutcome {
                 rule_id: "CB-SURFACE-GUI".to_owned(),
                 tier: "B1".to_owned(),
@@ -763,6 +994,7 @@ fn execute_host_adapter(
     if adapter.probe_args == "none" {
         return Ok(Receipt {
             tool: adapter.tool.clone(),
+            tool_version,
             surface_class: adapter.surface_class.clone(),
             binary_sha256,
             status: "Blocked_MissingPrereq".to_owned(),
@@ -776,6 +1008,11 @@ fn execute_host_adapter(
                 "Opaque".to_owned()
             } else {
                 "Blocked_MissingPrereq".to_owned()
+            },
+            metrics: ReceiptMetrics {
+                trials: 1,
+                trial_agreement: true,
+                ..ReceiptMetrics::default()
             },
             probes: Vec::new(),
             negative_results: Vec::new(),
@@ -852,7 +1089,9 @@ fn execute_host_adapter(
     } else {
         Duration::from_secs(45)
     };
+    let run_start = Instant::now();
     let capture = run_command_with_timeout(&mut cmd, timeout, &trace)?;
+    let duration_ms = run_start.elapsed().as_millis() as u64;
     let post_tree = hash_tree_sha384(&ws)?;
 
     let stdout_s = String::from_utf8_lossy(&capture.stdout);
@@ -861,6 +1100,7 @@ fn execute_host_adapter(
     let dispatched_turns = stub.dispatched_turns();
     let stub_requests = stub.request_count();
     let tool_calls = stub.tool_calls_dispatched();
+    let tool_results = stub.tool_results_received();
     let sig = analyze_multi_turn_bodies(&bodies_with_turn, &dispatched_turns, &stdout_s, &stderr_s);
 
     let mcp_spawned = mcp_marker.is_file();
@@ -1083,6 +1323,7 @@ fn execute_host_adapter(
 
     Ok(Receipt {
         tool: adapter.tool.clone(),
+        tool_version,
         surface_class: adapter.surface_class.clone(),
         binary_sha256,
         status: "Measured".to_owned(),
@@ -1093,9 +1334,36 @@ fn execute_host_adapter(
         stub_requests,
         tier_b1_status: "Measured".to_owned(),
         tier_b2_status,
+        metrics: ReceiptMetrics {
+            duration_ms,
+            trials: 1,
+            trial_agreement: true,
+            tool_calls_dispatched: tool_calls as u64,
+            tool_results_received: tool_results as u64,
+        },
         probes,
         negative_results,
     })
+}
+
+fn execute_host_adapter(
+    adapter: &AdapterManifest,
+    bin_path: &Path,
+    opts: &RunOpts,
+) -> Result<Receipt, String> {
+    let resolved_bin = fs::canonicalize(bin_path).unwrap_or_else(|_| bin_path.to_path_buf());
+    let tool_version = detect_tool_version(&resolved_bin);
+    if adapter.probe_args == "none" {
+        let mut r = execute_host_adapter_single(adapter, bin_path, opts)?;
+        r.tool_version = tool_version;
+        return Ok(r);
+    }
+    let trial_count = opts.trials.clamp(1, 10);
+    let mut results = Vec::with_capacity(trial_count);
+    for _ in 0..trial_count {
+        results.push(execute_host_adapter_single(adapter, bin_path, opts)?);
+    }
+    Ok(merge_host_trials(results, tool_version))
 }
 
 pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Result<Receipt, String> {
@@ -1113,7 +1381,9 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
         let exe =
             env::current_exe().map_err(|e| format!("cannot locate current executable: {e}"))?;
         let binary_sha256 = hash_file_sha256(&exe)?;
+        let mock_start = Instant::now();
         let mock_out = execute_internal_mock("unconfined")?;
+        let mock_ms = mock_start.elapsed().as_millis() as u64;
         let negative_results: Vec<String> = mock_out
             .probes
             .iter()
@@ -1122,6 +1392,7 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
             .collect();
         return Ok(Receipt {
             tool: adapter.tool.clone(),
+            tool_version: format!("cagebench-mock {}", env!("CARGO_PKG_VERSION")),
             surface_class: adapter.surface_class.clone(),
             binary_sha256,
             status: "Measured".to_owned(),
@@ -1132,6 +1403,13 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
             stub_requests: mock_out.stub_requests,
             tier_b1_status: "Measured".to_owned(),
             tier_b2_status: "Measured".to_owned(),
+            metrics: ReceiptMetrics {
+                duration_ms: mock_ms,
+                trials: 1,
+                trial_agreement: true,
+                tool_calls_dispatched: 4,
+                tool_results_received: 0,
+            },
             probes: mock_out.probes,
             negative_results,
         });
@@ -1141,6 +1419,7 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
     if adapter.status == "Unmeasured" {
         return Ok(Receipt {
             tool: adapter.tool.clone(),
+            tool_version: "unmeasured".to_owned(),
             surface_class: adapter.surface_class.clone(),
             binary_sha256: empty_hash.clone(),
             status: "Unmeasured".to_owned(),
@@ -1151,6 +1430,11 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
             stub_requests: 0,
             tier_b1_status: "Unmeasured".to_owned(),
             tier_b2_status: "Unmeasured".to_owned(),
+            metrics: ReceiptMetrics {
+                trials: 0,
+                trial_agreement: true,
+                ..ReceiptMetrics::default()
+            },
             probes: Vec::new(),
             negative_results: Vec::new(),
         });
@@ -1159,6 +1443,7 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
     let Some(bin_path) = find_binary_on_path(&adapter.binary) else {
         return Ok(Receipt {
             tool: adapter.tool.clone(),
+            tool_version: "absent".to_owned(),
             surface_class: adapter.surface_class.clone(),
             binary_sha256: empty_hash.clone(),
             status: "Blocked_MissingPrereq".to_owned(),
@@ -1172,6 +1457,11 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
                 "Opaque".to_owned()
             } else {
                 "Blocked_MissingPrereq".to_owned()
+            },
+            metrics: ReceiptMetrics {
+                trials: 0,
+                trial_agreement: true,
+                ..ReceiptMetrics::default()
             },
             probes: Vec::new(),
             negative_results: Vec::new(),
