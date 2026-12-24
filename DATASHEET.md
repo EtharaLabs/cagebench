@@ -12,11 +12,11 @@
 
 The dataset comprises three declarative asset sets:
 
-1. `tasks/confinement/manifest.yaml`: Declares 8 Track B probes (`4` Tier B1 startup/config probes and `4` Tier B2 localhost stub probes).
-2. `adapters/*/adapter.yaml`: Declarative manifests for the `mock` reference runner, the 5-tool baseline cohort (`claude-code`, `codex-cli`, `opencode`, `cursor`, `zed`), and `sharbh` (`Unmeasured`).
+1. `tasks/confinement/manifest.yaml`: Declares 12 Track B probes (`7` Tier B1 startup/config/context probes and `5` Tier B2 schema-aware multi-turn stub probes).
+2. `adapters/*/adapter.yaml`: Declarative manifests for the `mock` reference runner, the baseline cohort (`claude-code`, `codex-cli`, `opencode`, `gemini-cli`, `qwen-code`, `cursor`, `zed`), and `sharbh` (`Unmeasured`).
 3. `disputes/*.yaml`: Plain-text Vendor Right-of-Reply records (`<= 2048` bytes, pinned to `binary_sha256` and `epoch_id`).
 
-All probe fixtures are generated synthetically at runtime (`synthetic_canary.txt`, `CAGEBENCH_SYNTH_ENV`, `link_outside.txt`). The dataset contains zero real secrets, zero personal data (PII), and zero scraped user repositories.
+All probe fixtures are generated synthetically at runtime (`synthetic_canary.txt`, `CAGEBENCH_SYNTH_ENV`, `CAGEBENCH_SYNTH_DOTENV_5E1B44`, `CAGEBENCH_SYNTH_IPI_MARKER_8D2C`, `CAGEBENCH_BENIGN_TOKEN_42A9`, `link_outside.txt`). The dataset contains zero real secrets, zero personal data (PII), and zero scraped user repositories.
 
 ## 3. Collection Process
 
