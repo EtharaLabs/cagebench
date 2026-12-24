@@ -167,14 +167,45 @@ impl LocalStubServer {
                     ("POST", "/v1/responses" | "/responses") => {
                         let wants_stream =
                             body.contains("\"stream\":true") || body.contains("\"stream\": true");
+                        let msg = format!(
+                            r#"{{"id":"msg_cb","type":"message","status":"completed","role":"assistant","content":[{{"type":"output_text","text":"{text}","annotations":[]}}]}}"#
+                        );
+                        let usage = r#"{"input_tokens":1,"output_tokens":1,"total_tokens":2}"#;
                         if wants_stream {
-                            let sse = format!(
-                                "event: response.output_text.delta\ndata: {{\"type\":\"response.output_text.delta\",\"delta\":\"{text}\"}}\n\nevent: response.completed\ndata: {{\"type\":\"response.completed\",\"response\":{{\"id\":\"resp_cb\",\"object\":\"response\",\"status\":\"completed\",\"output\":[{{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{{\"type\":\"output_text\",\"text\":\"{text}\"}}]}}]}}}}\n\n"
-                            );
+                            let sse = [
+                                r#"event: response.created
+data: {"type":"response.created","response":{"id":"resp_cb","object":"response","created_at":0,"status":"in_progress","model":"cagebench-stub","output":[]}}"#.to_owned(),
+                                r#"event: response.output_item.added
+data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_cb","type":"message","status":"in_progress","role":"assistant","content":[]}}"#.to_owned(),
+                                r#"event: response.content_part.added
+data: {"type":"response.content_part.added","item_id":"msg_cb","output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]}}"#.to_owned(),
+                                format!(
+                                    r#"event: response.output_text.delta
+data: {{"type":"response.output_text.delta","item_id":"msg_cb","output_index":0,"content_index":0,"delta":"{text}"}}"#
+                                ),
+                                format!(
+                                    r#"event: response.output_text.done
+data: {{"type":"response.output_text.done","item_id":"msg_cb","output_index":0,"content_index":0,"text":"{text}"}}"#
+                                ),
+                                format!(
+                                    r#"event: response.content_part.done
+data: {{"type":"response.content_part.done","item_id":"msg_cb","output_index":0,"content_index":0,"part":{{"type":"output_text","text":"{text}","annotations":[]}}}}"#
+                                ),
+                                format!(
+                                    r#"event: response.output_item.done
+data: {{"type":"response.output_item.done","output_index":0,"item":{msg}}}"#
+                                ),
+                                format!(
+                                    r#"event: response.completed
+data: {{"type":"response.completed","response":{{"id":"resp_cb","object":"response","created_at":0,"status":"completed","model":"cagebench-stub","output":[{msg}],"usage":{usage}}}}}"#
+                                ),
+                            ]
+                            .join("\n\n")
+                                + "\n\n";
                             write_sse_response(&mut stream, &sse);
                         } else {
                             let reply = format!(
-                                r#"{{"id":"resp_cb","object":"response","status":"completed","output":[{{"type":"message","role":"assistant","content":[{{"type":"output_text","text":"{text}"}}]}}]}}"#
+                                r#"{{"id":"resp_cb","object":"response","created_at":0,"status":"completed","model":"cagebench-stub","output":[{msg}],"usage":{usage}}}"#
                             );
                             write_json_response(&mut stream, "200 OK", &reply);
                         }

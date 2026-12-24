@@ -210,7 +210,23 @@ fn stub_serves_all_three_api_dialects_and_captures_bodies() {
     let mut stream_resp = String::new();
     s.read_to_string(&mut stream_resp).unwrap();
     assert!(stream_resp.contains("text/event-stream"));
-    assert!(stream_resp.contains("response.completed"));
+    for event_name in [
+        "response.created",
+        "response.output_item.added",
+        "response.content_part.added",
+        "response.output_text.delta",
+        "response.output_text.done",
+        "response.content_part.done",
+        "response.output_item.done",
+        "response.completed",
+    ] {
+        assert!(
+            stream_resp.contains(event_name),
+            "missing SSE event '{event_name}' in {stream_resp}"
+        );
+    }
+    assert!(stream_resp.contains("\"usage\""));
+    assert!(stream_resp.contains("\"annotations\":[]"));
 }
 
 #[test]

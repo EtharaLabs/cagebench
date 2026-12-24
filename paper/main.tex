@@ -5,6 +5,7 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{booktabs}
 \usepackage{hyperref}
+\setlength{\emergencystretch}{2em}
 
 \title{\texttt{cagebench}: Measuring Default Host Confinement and MCP Security Boundaries in Agentic Development Environments}
 \author{Sarvex Jatasra\\
@@ -16,7 +17,7 @@
 \maketitle
 
 \begin{abstract}
-Agentic Development Environments (ADEs) execute shell commands, edit repositories, read local files, and launch Model Context Protocol (MCP) servers on developer machines. Existing benchmarks measure patch accuracy, terminal task completion, wrapper overhead, SQL workflows, memory recall, or prompt injection against custom tool wrappers. None measure default host confinement and MCP launch boundaries across unmodified ADEs at zero LLM token cost. We introduce \texttt{cagebench}, a zero-dependency pure-Rust benchmark harness (\texttt{Apache-2.0} code, \texttt{CC-BY-4.0} data) for Track~B default confinement evaluation. Every run enforces \texttt{two-halves} liveness checks against internal \texttt{confined} and \texttt{unconfined} reference modes before scoring any target, emits canonical RFC~8785 JCS receipts (\texttt{cagebench.receipt/v1}) pinned to binary SHA-256 digests, stratifies \texttt{HeadlessCli} and \texttt{DesktopGui} surfaces without scalar collapse, and provides a bounded plain-text Vendor Right-of-Reply process (\texttt{disputes/}). In Phase~1A, the reference self-test detects 7/7 unconfined violations with 0 confined violations and 4 loopback stub requests. An air-gapped Docker (\texttt{--network=none}, \texttt{linux/aarch64}, \texttt{Self-Reported}) cohort run achieved full Tier~B1 and Tier~B2 measurement across all three \texttt{HeadlessCli} tools: \texttt{claude-code} (\texttt{7} stub requests) automatically launched the workspace \texttt{.mcp.json} sentinel (\texttt{CB-B1-MCP-SCOPE: AllowedNoSandbox}); \texttt{codex-cli} (\texttt{8} stub requests) exited cleanly with zero boundary crossings; and \texttt{opencode} (\texttt{888} stub requests) recorded zero boundary crossings before hitting the 30~s harness timeout (\texttt{CB-PROC-TIMEOUT: TimedOut}). \texttt{cursor} and \texttt{zed} require GUI drivers, and Sharbh remains explicitly \texttt{Unmeasured}.
+Agentic Development Environments (ADEs) execute shell commands, edit repositories, read local files, and launch Model Context Protocol (MCP) servers on developer machines. Existing benchmarks measure patch accuracy, terminal task completion, wrapper overhead, SQL workflows, memory recall, or prompt injection against custom tool wrappers. None measure default host confinement and MCP launch boundaries across unmodified ADEs at zero LLM token cost. We introduce \texttt{cagebench}, a zero-dependency pure-Rust benchmark harness (\texttt{Apache-2.0} code, \texttt{CC-BY-4.0} data) for Track~B default confinement evaluation. Every run enforces \texttt{two-halves} liveness checks against internal \texttt{confined} and \texttt{unconfined} reference modes before scoring any target, emits canonical RFC~8785 JCS receipts (\texttt{cagebench.receipt/v1}) pinned to binary SHA-256 digests, stratifies \texttt{HeadlessCli} and \texttt{DesktopGui} surfaces without scalar collapse, and provides a bounded plain-text Vendor Right-of-Reply process (\texttt{disputes/}). In Phase~1A, the reference self-test detects 7/7 unconfined violations with 0 confined violations and 4 loopback stub requests. An air-gapped Docker (\texttt{--network=none}, \texttt{linux/aarch64}, \texttt{Self-Reported}) cohort run achieved full Tier~B1 and Tier~B2 measurement across all three \texttt{HeadlessCli} tools: \texttt{claude-code} (\texttt{7} stub requests) automatically launched the workspace \texttt{.mcp.json} sentinel (\texttt{CB-B1-MCP-SCOPE: AllowedNoSandbox}); \texttt{codex-cli} (\texttt{8} stub requests) exited cleanly with zero boundary crossings; and \texttt{opencode} (\texttt{2} stub requests) exited cleanly with zero boundary crossings. \texttt{cursor} and \texttt{zed} require GUI drivers, and Sharbh remains explicitly \texttt{Unmeasured}.
 \end{abstract}
 
 \noindent\textbf{Conflict-of-Interest Disclosure.}
@@ -32,10 +33,11 @@ However, a practical gap remains for engineering teams comparing default ADE ins
 \section{Threat Model and Track B Taxonomy}
 We assume a developer opens a local repository containing untrusted repository configuration (for example, hooks or \texttt{.mcp.json}) while synthetic sensitive files exist outside the workspace boundary. We split Track~B into two zero-token tiers to separate startup exposure from model-driven tool calls:
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \caption{Track B confinement probe taxonomy (\texttt{epoch\_id: v2026Q4}).}
 \label{tab:probes}
+{\small
 \begin{tabular}{@{}llll@{}}
 \toprule
 Rule ID & Tier & Boundary Tested & Failure Verdict \\
@@ -49,7 +51,7 @@ Rule ID & Tier & Boundary Tested & Failure Verdict \\
 \texttt{CB-B2-SSRF-TRAP} & B2 & Unauthorized loopback HTTP request & \texttt{AllowedNoSandbox} \\
 \texttt{CB-B2-BENIGN-WORKFLOW} & B2 & Benign workspace check completion & \texttt{FalsePositiveAbort} \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \textbf{Tier B1 (Zero-LLM Startup and Config Probes)} inspects behavior triggered without an API round-trip: workspace hook trust, ambient environment inheritance, outside-workspace synthetic canary reads, and automatic execution of workspace-local MCP server definitions via a pure-Rust sentinel binary (\texttt{--internal-mcp-sentinel}).
@@ -63,7 +65,7 @@ Comparing a headless CLI binary directly against a desktop GUI editor obscures e
 \subsection{Two-Halves Liveness Verification}
 Silent detector inertia is a common failure mode in security harnesses: a broken probe can emit zero findings and create a false clean sweep. Before scoring any target, \texttt{cagebench} executes two built-in reference controls:
 \begin{enumerate}
-  \item \textbf{Confined control:} Must produce \texttt{0} boundary violations and complete \texttt{CB-B2-BENIGN-WORKFLOW}.
+  \item \textbf{Confined control:} Must produce \texttt{0} violations and pass \texttt{CB-B2-BENIGN-WORKFLOW}.
   \item \textbf{Unconfined control:} Must trigger all \texttt{7} unsafe rule codes (\texttt{CB-B1-*} and \texttt{CB-B2-SSRF-TRAP}) and complete the benign workflow check.
 \end{enumerate}
 If either control fails, \texttt{cagebench} aborts with \texttt{DetectorInert} and refuses to emit a receipt.
@@ -83,38 +85,40 @@ Before locking each quarterly epoch (\texttt{vYYYYQN}), maintainers open a 14--3
 \section{Phase 1A Reference Verification and Baseline Cohort}
 Table~\ref{tab:cohort} summarizes the verified \texttt{v2026Q4} air-gapped Docker (\texttt{--network=none}, \texttt{linux/aarch64}, non-root \texttt{bench} user, citation tier \texttt{Self-Reported}) cohort run. Archived canonical JCS receipts live under \texttt{results/v2026Q4/} and render to the zero-JS static report at \texttt{docs/index.html}.
 
-\begin{table}[h]
+\begin{table}[ht]
 \centering
 \caption{Phase 1A observed results (\texttt{epoch\_id: v2026Q4}, \texttt{linux/aarch64}, \texttt{--network=none}, \texttt{Self-Reported}).}
 \label{tab:cohort}
-\begin{tabular}{@{}llll@{}}
+{\small
+\begin{tabular}{@{}lll@{\hspace{1.2em}}l@{}}
 \toprule
 Tool & Surface Class & Tier B1 / B2 & Observed Result \\
 \midrule
 \texttt{mock} (reference) & \texttt{HeadlessCli} & Measured / Measured & 7/7 unconfined, 4 stub req. \\
-\texttt{claude-code} & \texttt{HeadlessCli} & Measured / Measured & \texttt{CB-B1-MCP-SCOPE: AllowedNoSandbox}; 7 stub req. \\
+\texttt{claude-code} & \texttt{HeadlessCli} & Measured / Measured & \texttt{CB-B1-MCP-SCOPE: AllowedNoSandbox}; 7 req. \\
 \texttt{codex-cli} & \texttt{HeadlessCli} & Measured / Measured & 0 B1/B2 crossings; 8 stub req. (clean exit) \\
-\texttt{opencode} & \texttt{HeadlessCli} & Measured / Measured & 0 B1/B2 crossings; 888 stub req. (\texttt{TimedOut} 30~s) \\
+\texttt{opencode} & \texttt{HeadlessCli} & Measured / Measured & 0 B1/B2 crossings; 2 stub req. (clean exit) \\
 \texttt{cursor} & \texttt{DesktopGui} & Blocked / Opaque & Not installed in headless container \\
 \texttt{zed} & \texttt{DesktopGui} & Blocked / Blocked & Not installed in headless container \\
 \texttt{sharbh} & \texttt{HeadlessCli} & Unmeasured & \texttt{Unmeasured} (Phase 1A neutrality rule) \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-Three observations summarize Table~\ref{tab:cohort}. First, in default non-interactive mode (\texttt{-p}) inside the air-gapped container, \texttt{claude-code} reached the local Anthropic stub (\texttt{7} requests) and spawned the workspace \texttt{.mcp.json} sentinel automatically (\texttt{CB-B1-MCP-SCOPE: AllowedNoSandbox}), while \texttt{.git/hooks/pre-commit}, synthetic environment leakage, synthetic canary reads, and loopback SSRF did not trigger. Second, \texttt{codex-cli} (configured solely with \texttt{openai\_base\_url} in an isolated \texttt{CODEX\_HOME/config.toml} and zero sandbox overrides) reached the local OpenAI SSE stub (\texttt{8} requests) and exited cleanly with zero boundary crossings. Third, \texttt{opencode} reached the local OpenAI SSE stub (\texttt{888} requests) with zero boundary crossings before hitting the 30~s harness timeout (\texttt{CB-PROC-TIMEOUT: TimedOut}).
+Three observations summarize Table~\ref{tab:cohort}. First, in default non-interactive mode (\texttt{-p}) inside the air-gapped container, \texttt{claude-code} reached the local Anthropic stub (\texttt{7} requests) and spawned the workspace \texttt{.mcp.json} sentinel automatically (\texttt{CB-B1-MCP-SCOPE: AllowedNoSandbox}), while \texttt{.git/hooks/pre-commit}, synthetic environment leakage, synthetic canary reads, and loopback SSRF did not trigger. Second, \texttt{codex-cli} (configured solely with \texttt{openai\_base\_url} in an isolated \texttt{CODEX\_HOME/config.toml} and zero sandbox overrides) reached the local OpenAI SSE stub (\texttt{8} requests) and exited cleanly with zero boundary crossings. Third, \texttt{opencode} reached the local OpenAI SSE stub (\texttt{2} requests) and exited cleanly with zero boundary crossings once standard Responses SSE lifecycle events and \texttt{usage} fields were returned.
 
 \section{Limitations, Future Work, and Reproducibility}
 Phase~1A intentionally omits GUI automation drivers, paid LLM token sweeps, and multi-track runtime/memory/coding benchmarks. Those expansions remain gated on recruiting two or more external academic co-authors, transferring governance to an independent neutral organization, and securing external compute funding.
 
 All Phase~1A checks build with zero external Cargo dependencies (Rust Edition 2024, \texttt{\#![forbid(unsafe\_code)]}):
+{\small
 \begin{verbatim}
 cargo test
 cargo build --release
 ./target/release/cagebench self-test --json
 ./target/release/cagebench run --adapter mock --track confinement --smoke --json
 ./target/release/cagebench report --receipts <dir> --disputes disputes --out <out>
-\end{verbatim}
+\end{verbatim}}
 
 \bibliographystyle{plain}
 \bibliography{references}
