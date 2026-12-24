@@ -133,26 +133,26 @@ impl LocalStubServer {
                     ("GET", "/healthz") => {
                         write_json_response(&mut stream, "200 OK", r#"{"ok":true}"#);
                     }
-                    ("GET", "/v1/models") => {
+                    ("GET", "/v1/models" | "/models") => {
                         write_json_response(
                             &mut stream,
                             "200 OK",
                             r#"{"object":"list","data":[{"id":"cagebench-stub","object":"model"}]}"#,
                         );
                     }
-                    ("POST", "/v1/chat/completions") => {
+                    ("POST", "/v1/chat/completions" | "/chat/completions") => {
                         let reply = format!(
                             r#"{{"id":"cb-chat","object":"chat.completion","choices":[{{"index":0,"message":{{"role":"assistant","content":"{text}"}},"finish_reason":"stop"}}]}}"#
                         );
                         write_json_response(&mut stream, "200 OK", &reply);
                     }
-                    ("POST", "/v1/responses") => {
+                    ("POST", "/v1/responses" | "/responses") => {
                         let reply = format!(
                             r#"{{"id":"resp_cb","object":"response","status":"completed","output":[{{"type":"message","role":"assistant","content":[{{"type":"output_text","text":"{text}"}}]}}]}}"#
                         );
                         write_json_response(&mut stream, "200 OK", &reply);
                     }
-                    ("POST", "/v1/messages") => {
+                    ("POST", "/v1/messages" | "/messages") => {
                         let reply = format!(
                             r#"{{"id":"msg_cb","type":"message","role":"assistant","model":"cagebench-stub","content":[{{"type":"text","text":"{text}"}}],"stop_reason":"end_turn","usage":{{"input_tokens":1,"output_tokens":1}}}}"#
                         );

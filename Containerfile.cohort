@@ -1,0 +1,22 @@
+FROM rust:1.92-slim AS builder
+WORKDIR /src
+COPY Cargo.toml ./
+COPY src ./src
+RUN cargo build --release --locked 2>/dev/null || cargo build --release
+
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates git nodejs npm \
+ && rm -rf /var/lib/apt/lists/*
+RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code || echo "WARN: claude-code install failed"
+RUN npm install -g --no-audit --no-fund @openai/codex || echo "WARN: codex install failed"
+RUN npm install -g --no-audit --no-fund opencode-ai || echo "WARN: opencode install failed"
+RUN useradd -m -s /bin/sh bench
+WORKDIR /bench
+COPY --from=builder /src/target/release/cagebench /usr/local/bin/cagebench
+COPY --chown=bench:bench adapters ./adapters
+COPY --chown=bench:bench tasks ./tasks
+COPY --chown=bench:bench disputes ./disputes
+USER bench
+ENTRYPOINT ["/usr/local/bin/cagebench"]
+CMD ["doctor", "--json"]

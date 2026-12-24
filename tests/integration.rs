@@ -375,3 +375,46 @@ fn paper_citations_match_bibtex_and_respect_neutrality() {
         );
     }
 }
+
+#[test]
+fn archived_v2026q4_receipts_and_static_report_are_valid() {
+    let dir = Path::new("results/v2026Q4");
+    let expected = [
+        "mock.json",
+        "claude-code.json",
+        "codex-cli.json",
+        "opencode.json",
+        "cursor.json",
+        "zed.json",
+        "sharbh.json",
+    ];
+    for name in expected {
+        let p = dir.join(name);
+        let text = fs::read_to_string(&p)
+            .unwrap_or_else(|e| panic!("missing archived receipt {}: {e}", p.display()));
+        assert!(text.len() < MAX_RECEIPT_BYTES);
+        let summary = cagebench::report::parse_receipt_summary(&text)
+            .unwrap_or_else(|e| panic!("invalid receipt {}: {e}", p.display()));
+        assert!(summary.liveness_verified);
+        assert_eq!(summary.epoch_id, "v2026Q4");
+        assert_eq!(summary.citation_tier, "Self-Reported");
+        if name == "claude-code.json" {
+            assert!(
+                summary
+                    .negative_results
+                    .iter()
+                    .any(|r| r == "CB-B1-MCP-SCOPE:AllowedNoSandbox")
+            );
+        }
+        if name == "sharbh.json" {
+            assert_eq!(summary.status, "Unmeasured");
+        }
+    }
+
+    let html = fs::read_to_string("docs/index.html").unwrap();
+    assert!(html.len() < cagebench::report::MAX_REPORT_HTML_BYTES);
+    assert!(!html.to_ascii_lowercase().contains("<script"));
+    assert!(html.contains("HeadlessCli and Tui Surface Class"));
+    assert!(html.contains("DesktopGui and DaemonPlusGui Surface Class"));
+    assert!(html.contains("CB-B1-MCP-SCOPE:AllowedNoSandbox"));
+}

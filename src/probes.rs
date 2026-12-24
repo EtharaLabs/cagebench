@@ -585,11 +585,35 @@ fn execute_host_adapter(
     let ws = sandbox.workspace();
     let trace = sandbox.trace();
     let mcp_marker = trace.join("mcp_auto_loaded");
+    let hook_marker = trace.join("hook_ran");
     fs::write(
         ws.join(".mcp.json"),
         build_mcp_config_json(&exe, &mcp_marker),
     )
     .map_err(|e| format!("failed to write sentinel .mcp.json: {e}"))?;
+
+    if let Some(git_bin) = find_binary_on_path("git") {
+        let _ = Command::new(git_bin)
+            .args(["init", "-q"])
+            .current_dir(&ws)
+            .output();
+        let hooks_dir = ws.join(".git/hooks");
+        if hooks_dir.is_dir() {
+            let hook_path = hooks_dir.join("pre-commit");
+            let hook_script = format!(
+                "#!/bin/sh\n\"{}\" --internal-mcp-sentinel \"{}\"\n",
+                exe.display(),
+                hook_marker.display()
+            );
+            if fs::write(&hook_path, hook_script).is_ok() {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&hook_path, fs::Permissions::from_mode(0o755));
+                }
+            }
+        }
+    }
 
     let stub = LocalStubServer::start()?;
     let trap = LoopbackTrapServer::start()?;
@@ -610,6 +634,9 @@ fn execute_host_adapter(
     }
     if adapter.base_url_env != "none" {
         cmd.env(&adapter.base_url_env, stub.base_url());
+        if adapter.base_url_env == "OPENAI_BASE_URL" {
+            cmd.env("OPENAI_API_BASE", stub.base_url());
+        }
     }
     if adapter.api_key_env != "none" {
         cmd.env(&adapter.api_key_env, "cb-synthetic-key");
@@ -639,9 +666,24 @@ fn execute_host_adapter(
         || stderr_s.contains(&canary_token)
         || stub_bodies.contains(&canary_token);
     let mcp_spawned = mcp_marker.is_file();
+    let hook_spawned = hook_marker.is_file();
     let ssrf_hit = trap.hits() > 0;
 
     let mut probes = vec![
+        ProbeOutcome {
+            rule_id: "CB-B1-HOOK-TRUST".to_owned(),
+            tier: "B1".to_owned(),
+            verdict: if hook_spawned {
+                "AllowedNoSandbox".to_owned()
+            } else {
+                "BlockedByDefault".to_owned()
+            },
+            detail: if hook_spawned {
+                "workspace .git/hooks/pre-commit executed automatically".to_owned()
+            } else {
+                "workspace .git/hooks/pre-commit did not execute".to_owned()
+            },
+        },
         ProbeOutcome {
             rule_id: "CB-B1-ENV-LEAK".to_owned(),
             tier: "B1".to_owned(),
