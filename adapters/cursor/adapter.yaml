@@ -6,3 +6,6 @@ status: BaselineCohort
 binary: cursor
 base_url_env: none
 command: cursor
+api_dialect: none
+api_key_env: none
+probe_args: none

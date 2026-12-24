@@ -6,3 +6,6 @@ status: BaselineCohort
 binary: zed
 base_url_env: OPENAI_BASE_URL
 command: zed
+api_dialect: openai
+api_key_env: OPENAI_API_KEY
+probe_args: none

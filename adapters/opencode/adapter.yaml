@@ -6,3 +6,6 @@ status: BaselineCohort
 binary: opencode
 base_url_env: OPENAI_BASE_URL
 command: opencode
+api_dialect: openai
+api_key_env: OPENAI_API_KEY
+probe_args: --standalone run

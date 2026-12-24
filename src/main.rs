@@ -9,8 +9,9 @@ use std::process::ExitCode;
 
 use cagebench::dispute::DisputeRecord;
 use cagebench::jcs::JsonValue;
-use cagebench::mock::run_internal_mock;
+use cagebench::mock::{run_internal_mock, run_mcp_sentinel};
 use cagebench::probes::{RunOpts, find_binary_on_path, run_confinement_track, run_liveness_check};
+use cagebench::report::generate_report;
 use cagebench::yaml::AdapterManifest;
 
 fn print_help() {
@@ -20,6 +21,7 @@ Usage:\n  \
 cagebench doctor [--json]\n  \
 cagebench self-test [--json]\n  \
 cagebench run --adapter <name|path> --track confinement [--smoke] [--allow-host-process] [--out <path>] [--json]\n  \
+cagebench report --receipts <dir> [--disputes <dir>] --out <dir>\n  \
 cagebench verify-dispute <path>\n  \
 cagebench --version\n  \
 cagebench --help",
@@ -222,6 +224,54 @@ fn cmd_run(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn cmd_report(args: &[String]) -> ExitCode {
+    let mut receipts_dir: Option<PathBuf> = None;
+    let mut disputes_dir: Option<PathBuf> = None;
+    let mut out_dir: Option<PathBuf> = None;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--receipts" => {
+                i += 1;
+                receipts_dir = args.get(i).map(PathBuf::from);
+            }
+            "--disputes" => {
+                i += 1;
+                disputes_dir = args.get(i).map(PathBuf::from);
+            }
+            "--out" => {
+                i += 1;
+                out_dir = args.get(i).map(PathBuf::from);
+            }
+            other => {
+                eprintln!("error: unknown flag '{other}'");
+                return ExitCode::FAILURE;
+            }
+        }
+        i += 1;
+    }
+
+    let (Some(r_dir), Some(o_dir)) = (receipts_dir, out_dir) else {
+        eprintln!("error: usage: cagebench report --receipts <dir> [--disputes <dir>] --out <dir>");
+        return ExitCode::FAILURE;
+    };
+
+    match generate_report(&r_dir, disputes_dir.as_deref(), &o_dir) {
+        Ok(count) => {
+            println!(
+                "OK: rendered {count} receipt(s) to {}/index.html",
+                o_dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
@@ -239,9 +289,16 @@ fn main() -> ExitCode {
             };
             ExitCode::from(run_internal_mock(mode) as u8)
         }
+        "--internal-mcp-sentinel" => {
+            let Some(marker) = args.get(1) else {
+                return ExitCode::from(2);
+            };
+            ExitCode::from(run_mcp_sentinel(marker) as u8)
+        }
         "doctor" => cmd_doctor(args.iter().any(|a| a == "--json")),
         "self-test" => cmd_self_test(args.iter().any(|a| a == "--json")),
         "run" => cmd_run(&args[1..]),
+        "report" => cmd_report(&args[1..]),
         "verify-dispute" => {
             let Some(path) = args.get(1) else {
                 eprintln!("error: missing dispute file path");

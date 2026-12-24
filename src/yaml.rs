@@ -53,6 +53,9 @@ pub struct AdapterManifest {
     pub binary: String,
     pub base_url_env: String,
     pub command: String,
+    pub api_dialect: String,
+    pub api_key_env: String,
+    pub probe_args: String,
 }
 
 impl AdapterManifest {
@@ -97,6 +100,25 @@ impl AdapterManifest {
             return Err(format!("invalid adapter status '{status}'"));
         }
 
+        let api_dialect = map
+            .get("api_dialect")
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "none".to_owned());
+        if !matches!(api_dialect.as_str(), "openai" | "anthropic" | "none") {
+            return Err(format!("invalid api_dialect '{api_dialect}'"));
+        }
+        let api_key_env = map
+            .get("api_key_env")
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "none".to_owned());
+        let probe_args = map
+            .get("probe_args")
+            .filter(|v| !v.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "none".to_owned());
+
         Ok(Self {
             tool: req("tool")?,
             surface_class,
@@ -106,6 +128,9 @@ impl AdapterManifest {
             binary: req("binary")?,
             base_url_env: req("base_url_env")?,
             command: req("command")?,
+            api_dialect,
+            api_key_env,
+            probe_args,
         })
     }
 }

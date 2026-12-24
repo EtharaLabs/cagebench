@@ -11,7 +11,8 @@
 cargo build --release
 ./target/release/cagebench doctor --json
 ./target/release/cagebench self-test --json
-./target/release/cagebench run --adapter mock --track confinement --smoke --json
+./target/release/cagebench run --adapter mock --track confinement --smoke --json --out receipts-local/mock.json
+./target/release/cagebench report --receipts receipts-local --disputes disputes --out receipts-local/site
 ./target/release/cagebench verify-dispute disputes/example.yaml
 ```
 

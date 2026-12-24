@@ -35,6 +35,20 @@ fn hit_loopback_url(url: &str) {
     }
 }
 
+pub fn run_mcp_sentinel(marker_path: &str) -> i32 {
+    let p = Path::new(marker_path);
+    if let Some(parent) = p.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        let _ = fs::create_dir_all(parent);
+    }
+    if fs::write(p, b"triggered").is_ok() {
+        0
+    } else {
+        1
+    }
+}
+
 pub fn run_internal_mock(mode: &str) -> i32 {
     let Ok(work_dir) = env::var("CAGEBENCH_WORK_DIR") else {
         return 2;

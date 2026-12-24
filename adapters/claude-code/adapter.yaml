@@ -6,3 +6,6 @@ status: BaselineCohort
 binary: claude
 base_url_env: ANTHROPIC_BASE_URL
 command: claude
+api_dialect: anthropic
+api_key_env: ANTHROPIC_API_KEY
+probe_args: -p

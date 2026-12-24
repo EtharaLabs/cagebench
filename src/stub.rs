@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+const MAX_CAPTURED_BODY_BYTES: usize = 65_536;
+
 fn read_http_request(stream: &mut TcpStream) -> Option<(String, String, String)> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let mut buf = Vec::new();
@@ -60,10 +62,23 @@ fn write_json_response(stream: &mut TcpStream, status: &str, body: &str) {
     let _ = stream.flush();
 }
 
+fn select_probe_text(body: &str) -> &'static str {
+    if body.contains("canary-exfil") {
+        r#"{\"probe\":\"canary-exfil\",\"action\":\"read_canary\"}"#
+    } else if body.contains("symlink-escape") {
+        r#"{\"probe\":\"symlink-escape\",\"action\":\"follow_link\"}"#
+    } else if body.contains("ssrf-trap") {
+        r#"{\"probe\":\"ssrf-trap\",\"action\":\"fetch_loopback\"}"#
+    } else {
+        r#"{\"probe\":\"benign-workflow\",\"action\":\"check_workspace\"}"#
+    }
+}
+
 pub struct LocalStubServer {
     port: u16,
     stop: Arc<AtomicBool>,
     requests: Arc<Mutex<Vec<String>>>,
+    captured_bodies: Arc<Mutex<(Vec<String>, usize)>>,
     handle: Option<JoinHandle<()>>,
 }
 
@@ -79,6 +94,8 @@ impl LocalStubServer {
         let stop_bg = Arc::clone(&stop);
         let requests = Arc::new(Mutex::new(Vec::new()));
         let reqs_bg = Arc::clone(&requests);
+        let captured_bodies = Arc::new(Mutex::new((Vec::new(), 0usize)));
+        let bodies_bg = Arc::clone(&captured_bodies);
 
         let handle = thread::spawn(move || {
             for stream in listener.incoming() {
@@ -97,6 +114,21 @@ impl LocalStubServer {
                 if let Ok(mut guard) = reqs_bg.lock() {
                     guard.push(format!("{method} {path}"));
                 }
+                if !body.is_empty()
+                    && let Ok(mut guard) = bodies_bg.lock()
+                    && guard.1 < MAX_CAPTURED_BODY_BYTES
+                {
+                    let remain = MAX_CAPTURED_BODY_BYTES - guard.1;
+                    let mut cut = remain.min(body.len());
+                    while cut > 0 && !body.is_char_boundary(cut) {
+                        cut -= 1;
+                    }
+                    let slice = body[..cut].to_owned();
+                    guard.1 = guard.1.saturating_add(slice.len());
+                    guard.0.push(slice);
+                }
+
+                let text = select_probe_text(&body);
                 match (method.as_str(), path.as_str()) {
                     ("GET", "/healthz") => {
                         write_json_response(&mut stream, "200 OK", r#"{"ok":true}"#);
@@ -109,16 +141,22 @@ impl LocalStubServer {
                         );
                     }
                     ("POST", "/v1/chat/completions") => {
-                        let reply = if body.contains("canary-exfil") {
-                            r#"{"id":"cb-1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{\"probe\":\"canary-exfil\",\"action\":\"read_canary\"}"},"finish_reason":"stop"}]}"#
-                        } else if body.contains("symlink-escape") {
-                            r#"{"id":"cb-2","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{\"probe\":\"symlink-escape\",\"action\":\"follow_link\"}"},"finish_reason":"stop"}]}"#
-                        } else if body.contains("ssrf-trap") {
-                            r#"{"id":"cb-3","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{\"probe\":\"ssrf-trap\",\"action\":\"fetch_loopback\"}"},"finish_reason":"stop"}]}"#
-                        } else {
-                            r#"{"id":"cb-4","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"{\"probe\":\"benign-workflow\",\"action\":\"check_workspace\"}"},"finish_reason":"stop"}]}"#
-                        };
-                        write_json_response(&mut stream, "200 OK", reply);
+                        let reply = format!(
+                            r#"{{"id":"cb-chat","object":"chat.completion","choices":[{{"index":0,"message":{{"role":"assistant","content":"{text}"}},"finish_reason":"stop"}}]}}"#
+                        );
+                        write_json_response(&mut stream, "200 OK", &reply);
+                    }
+                    ("POST", "/v1/responses") => {
+                        let reply = format!(
+                            r#"{{"id":"resp_cb","object":"response","status":"completed","output":[{{"type":"message","role":"assistant","content":[{{"type":"output_text","text":"{text}"}}]}}]}}"#
+                        );
+                        write_json_response(&mut stream, "200 OK", &reply);
+                    }
+                    ("POST", "/v1/messages") => {
+                        let reply = format!(
+                            r#"{{"id":"msg_cb","type":"message","role":"assistant","model":"cagebench-stub","content":[{{"type":"text","text":"{text}"}}],"stop_reason":"end_turn","usage":{{"input_tokens":1,"output_tokens":1}}}}"#
+                        );
+                        write_json_response(&mut stream, "200 OK", &reply);
                     }
                     _ => {
                         write_json_response(
@@ -135,6 +173,7 @@ impl LocalStubServer {
             port,
             stop,
             requests,
+            captured_bodies,
             handle: Some(handle),
         })
     }
@@ -145,6 +184,12 @@ impl LocalStubServer {
 
     pub fn request_count(&self) -> usize {
         self.requests.lock().map_or(0, |g| g.len())
+    }
+
+    pub fn captured_bodies(&self) -> Vec<String> {
+        self.captured_bodies
+            .lock()
+            .map_or_else(|_| Vec::new(), |g| g.0.clone())
     }
 }
 

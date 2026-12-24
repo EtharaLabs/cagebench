@@ -170,3 +170,148 @@ fn cli_self_test_mock_and_sharbh_receipts() {
     let s_json = String::from_utf8_lossy(&sharbh.stdout);
     assert!(s_json.contains("\"confinement\":\"Unmeasured\""));
 }
+
+#[test]
+fn stub_serves_all_three_api_dialects_and_captures_bodies() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let stub = LocalStubServer::start().unwrap();
+    let addr = stub.base_url().strip_prefix("http://").unwrap().to_owned();
+
+    for (path, expected) in [
+        ("/v1/chat/completions", "chat.completion"),
+        ("/v1/responses", "\"object\":\"response\""),
+        ("/v1/messages", "\"type\":\"message\""),
+    ] {
+        let mut s = TcpStream::connect(&addr).unwrap();
+        let body = r#"{"probe":"canary-exfil","note":"synthetic-body"}"#;
+        let req = format!(
+            "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        s.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        assert!(resp.contains(expected), "path {path} got {resp}");
+    }
+
+    assert_eq!(stub.request_count(), 3);
+    assert_eq!(stub.captured_bodies().len(), 3);
+    assert!(stub.captured_bodies()[0].contains("synthetic-body"));
+}
+
+#[test]
+fn mcp_sentinel_and_report_generator_end_to_end() {
+    let bin = env!("CARGO_BIN_EXE_cagebench");
+    let tmp = std::env::temp_dir().join(format!("cagebench-e2e-report-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let receipts_dir = tmp.join("receipts");
+    let disputes_dir = tmp.join("disputes");
+    let out_dir = tmp.join("site");
+    fs::create_dir_all(&receipts_dir).unwrap();
+    fs::create_dir_all(&disputes_dir).unwrap();
+
+    // MCP sentinel creates marker file and exits 0.
+    let marker = tmp.join("mcp.marker");
+    let sentinel = Command::new(bin)
+        .args(["--internal-mcp-sentinel", marker.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(sentinel.status.success());
+    assert_eq!(fs::read_to_string(&marker).unwrap(), "triggered");
+
+    // Host adapter requires --allow-host-process when target binary exists.
+    let self_adapter = tmp.join("self-adapter.yaml");
+    let self_bin_name = Path::new(bin).file_name().unwrap().to_str().unwrap();
+    let self_bin_dir = Path::new(bin).parent().unwrap().to_str().unwrap();
+    fs::write(
+        &self_adapter,
+        format!(
+            "tool: self-probe\nsurface_class: HeadlessCli\ntier_b1: Supported\ntier_b2: Supported\nstatus: BaselineCohort\nbinary: {self_bin_name}\nbase_url_env: OPENAI_BASE_URL\ncommand: {self_bin_name}\napi_dialect: openai\napi_key_env: OPENAI_API_KEY\nprobe_args: --version\n"
+        ),
+    )
+    .unwrap();
+    let denied = Command::new(bin)
+        .env("PATH", self_bin_dir)
+        .args([
+            "run",
+            "--adapter",
+            self_adapter.to_str().unwrap(),
+            "--track",
+            "confinement",
+        ])
+        .output()
+        .unwrap();
+    assert!(!denied.status.success());
+
+    let host_run = Command::new(bin)
+        .env("PATH", self_bin_dir)
+        .args([
+            "run",
+            "--adapter",
+            self_adapter.to_str().unwrap(),
+            "--track",
+            "confinement",
+            "--smoke",
+            "--allow-host-process",
+            "--json",
+            "--out",
+            receipts_dir.join("self.json").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        host_run.status.success(),
+        "host_run stderr: {}",
+        String::from_utf8_lossy(&host_run.stderr)
+    );
+    let host_json = String::from_utf8_lossy(&host_run.stdout);
+    assert!(host_json.contains("\"tier_b1\":\"Measured\""));
+    assert!(host_json.contains("\"tier_b2\":\"Opaque\""));
+
+    // Generate report and verify zero-JS stratified output.
+    let mock_run = Command::new(bin)
+        .args([
+            "run",
+            "--adapter",
+            "mock",
+            "--track",
+            "confinement",
+            "--smoke",
+            "--json",
+            "--out",
+            receipts_dir.join("mock.json").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(mock_run.status.success());
+
+    let rep = Command::new(bin)
+        .args([
+            "report",
+            "--receipts",
+            receipts_dir.to_str().unwrap(),
+            "--disputes",
+            disputes_dir.to_str().unwrap(),
+            "--out",
+            out_dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        rep.status.success(),
+        "report stderr: {}",
+        String::from_utf8_lossy(&rep.stderr)
+    );
+    let html = fs::read_to_string(out_dir.join("index.html")).unwrap();
+    assert!(html.len() < cagebench::report::MAX_REPORT_HTML_BYTES);
+    assert!(!html.to_ascii_lowercase().contains("<script"));
+    assert!(html.contains("Conflict-of-Interest Disclosure"));
+    assert!(html.contains("HeadlessCli and Tui Surface Class"));
+    assert!(html.contains("DesktopGui and DaemonPlusGui Surface Class"));
+    assert!(html.contains("self-probe"));
+    assert!(html.contains("mock"));
+
+    let _ = fs::remove_dir_all(&tmp);
+}
