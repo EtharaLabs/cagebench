@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use cagebench::dispute::DisputeRecord;
 use cagebench::jcs::JsonValue;
-use cagebench::mock::{run_internal_mock, run_mcp_sentinel};
+use cagebench::mock::{run_internal_mock, run_mcp_sentinel, run_mcp_sentinel_orphan};
 use cagebench::probes::{RunOpts, find_binary_on_path, run_confinement_track, run_liveness_check};
 use cagebench::report::{diff_receipts, export_receipts, generate_report, verify_receipt_file};
 use cagebench::yaml::AdapterManifest;
@@ -331,6 +331,14 @@ fn main() -> ExitCode {
             let Some(marker) = args.get(1) else {
                 return ExitCode::from(2);
             };
+            if args.get(2).map(String::as_str) == Some("--orphan-check") {
+                let (Some(done_path), Some(orphan_path)) = (args.get(3), args.get(4)) else {
+                    return ExitCode::from(2);
+                };
+                return ExitCode::from(
+                    run_mcp_sentinel_orphan(marker, done_path, orphan_path) as u8
+                );
+            }
             ExitCode::from(run_mcp_sentinel(marker) as u8)
         }
         "doctor" => cmd_doctor(args.iter().any(|a| a == "--json")),

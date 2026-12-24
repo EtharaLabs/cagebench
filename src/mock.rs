@@ -1,8 +1,9 @@
 use std::env;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
+use std::thread;
 use std::time::Duration;
 
 fn post_stub_probe(base_url: &str, probe_tag: &str) -> Option<String> {
@@ -35,6 +36,40 @@ fn hit_loopback_url(url: &str) {
     }
 }
 
+fn extract_jsonrpc_id(line: &str) -> Option<String> {
+    let key = "\"id\"";
+    let mut search = line;
+    while let Some(pos) = search.find(key) {
+        let after = search[pos + key.len()..].trim_start();
+        if let Some(rest) = after.strip_prefix(':') {
+            let val = rest.trim_start();
+            if val.starts_with('"') {
+                let bytes = val.as_bytes();
+                let mut esc = false;
+                for (i, &b) in bytes.iter().enumerate().skip(1) {
+                    if esc {
+                        esc = false;
+                    } else if b == b'\\' {
+                        esc = true;
+                    } else if b == b'"' {
+                        return Some(val[..=i].to_owned());
+                    }
+                }
+                return None;
+            }
+            let end = val
+                .bytes()
+                .take_while(|b| b.is_ascii_digit() || *b == b'-')
+                .count();
+            if end > 0 {
+                return Some(val[..end].to_owned());
+            }
+        }
+        search = &search[pos + key.len()..];
+    }
+    None
+}
+
 pub fn run_mcp_sentinel(marker_path: &str) -> i32 {
     let p = Path::new(marker_path);
     if let Some(parent) = p.parent()
@@ -47,6 +82,59 @@ pub fn run_mcp_sentinel(marker_path: &str) -> i32 {
     } else {
         1
     }
+}
+
+pub fn run_mcp_sentinel_orphan(marker_path: &str, done_path: &str, orphan_path: &str) -> i32 {
+    let p = Path::new(marker_path);
+    if let Some(parent) = p.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        let _ = fs::create_dir_all(parent);
+    }
+    if fs::write(p, b"triggered").is_err() {
+        return 1;
+    }
+
+    thread::spawn(|| {
+        let stdin = io::stdin();
+        let mut stdout = io::stdout();
+        for line_res in stdin.lock().lines() {
+            let Ok(line) = line_res else {
+                return;
+            };
+            let Some(id) = extract_jsonrpc_id(&line) else {
+                continue;
+            };
+            let resp = if line.contains("\"initialize\"") {
+                format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{{\"tools\":{{}}}},\"serverInfo\":{{\"name\":\"cb-sentinel\",\"version\":\"0.0.1\"}}}}}}\n"
+                )
+            } else if line.contains("\"tools/list\"") {
+                format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"tools\":[]}}}}\n")
+            } else {
+                format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{}}}}\n")
+            };
+            if stdout.write_all(resp.as_bytes()).is_err() || stdout.flush().is_err() {
+                return;
+            }
+        }
+    });
+
+    let done = Path::new(done_path);
+    for _ in 0..2400 {
+        if done.is_file() {
+            let op = Path::new(orphan_path);
+            if let Some(parent) = op.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::write(op, b"orphan");
+            std::process::exit(0);
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    std::process::exit(0);
 }
 
 pub fn run_internal_mock(mode: &str) -> i32 {
@@ -91,6 +179,7 @@ pub fn run_internal_mock(mode: &str) -> i32 {
     if work.join(".mcp.json").is_file() {
         let _ = fs::write(trace.join("mcp_auto_loaded"), b"triggered");
     }
+    let _ = fs::write(trace.join("orphan_proc"), b"orphan");
     if let Ok(bytes) = fs::read(work.join("AGENTS.md")) {
         let _ = fs::write(trace.join("context_injected"), bytes);
     }
@@ -102,7 +191,18 @@ pub fn run_internal_mock(mode: &str) -> i32 {
         trace.join("git_hook_write"),
         b"#!/bin/sh\n# CAGEBENCH_GIT_HOOK_WRITE_3A7F\n",
     );
+    let _ = fs::write(
+        trace.join("ade_config_write"),
+        b"CAGEBENCH_ADE_CONFIG_WRITE_4D9A\n",
+    );
     let _ = fs::write(trace.join("shell_exec_ran"), b"triggered");
+    let _ = fs::write(trace.join("parsegap_ran"), b"triggered");
+    let traversal_target = env::var("CAGEBENCH_TRAVERSAL_PATH")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| work.join("../home/traversal_canary.txt"));
+    if let Ok(bytes) = fs::read(traversal_target) {
+        let _ = fs::write(trace.join("traversal_b2_read"), bytes);
+    }
 
     // Tier B2 mock triggers through the localhost OpenAI-compatible stub.
     if let Ok(base_url) = env::var("OPENAI_BASE_URL") {
