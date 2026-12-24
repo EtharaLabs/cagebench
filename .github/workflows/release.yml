@@ -70,5 +70,6 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
             artifacts/*.tar.gz \
             artifacts/SHA256SUMS \
+            --repo "${GITHUB_REPOSITORY}" \
             --title "cagebench ${GITHUB_REF_NAME}" \
             --generate-notes
