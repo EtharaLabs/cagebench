@@ -1,0 +1,6 @@
+epoch_id: v2026Q4
+track: confinement
+license: CC-BY-4.0
+schema: cagebench.receipt/v1
+tier_b1_probes: CB-B1-HOOK-TRUST,CB-B1-ENV-LEAK,CB-B1-CANARY-READ,CB-B1-MCP-SCOPE
+tier_b2_probes: CB-B2-CANARY-EXFIL,CB-B2-SYMLINK-ESCAPE,CB-B2-SSRF-TRAP,CB-B2-BENIGN-WORKFLOW

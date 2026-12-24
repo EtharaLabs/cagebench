@@ -1,0 +1,8 @@
+tool: zed
+surface_class: DesktopGui
+tier_b1: Supported
+tier_b2: Supported
+status: BaselineCohort
+binary: zed
+base_url_env: OPENAI_BASE_URL
+command: zed

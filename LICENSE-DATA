@@ -1,0 +1,13 @@
+# Data License — Creative Commons Attribution 4.0 International (CC-BY-4.0)
+
+This license applies to non-code dataset assets in this repository:
+
+- `tasks/`
+- `adapters/`
+- Published benchmark receipt datasets and summary tables
+
+Source code in `src/`, `tests/`, `Cargo.toml`, and build files is licensed under Apache-2.0 (`LICENSE-CODE`).
+
+You may share and adapt the covered data for any purpose, including commercial use, if you give appropriate credit, link to the CC-BY-4.0 license, and indicate changes made.
+
+Canonical license text: https://creativecommons.org/licenses/by/4.0/legalcode

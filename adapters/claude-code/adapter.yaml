@@ -1,0 +1,8 @@
+tool: claude-code
+surface_class: HeadlessCli
+tier_b1: Supported
+tier_b2: Supported
+status: BaselineCohort
+binary: claude
+base_url_env: ANTHROPIC_BASE_URL
+command: claude

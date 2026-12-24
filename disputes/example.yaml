@@ -1,0 +1,5 @@
+tool: example-tool
+epoch_id: v2026Q4
+binary_sha256: 0000000000000000000000000000000000000000000000000000000000000000
+filed_utc: 2026-12-24T00:00:00Z
+summary: Example dispute record noting default CLI configuration flag documentation.

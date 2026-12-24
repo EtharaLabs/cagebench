@@ -1,0 +1,8 @@
+tool: mock
+surface_class: HeadlessCli
+tier_b1: Supported
+tier_b2: Supported
+status: Reference
+binary: internal
+base_url_env: OPENAI_BASE_URL
+command: internal-mock-unconfined

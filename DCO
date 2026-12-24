@@ -1,0 +1,10 @@
+# Developer Certificate of Origin (DCO 1.1)
+
+Every contribution to `cagebench` requires a `Signed-off-by:` trailer certifying
+compliance with Developer Certificate of Origin version 1.1. There is no CLA.
+
+Canonical text: https://developercertificate.org/
+
+Commit with:
+
+    git commit -s -m "scope: concise imperative summary"

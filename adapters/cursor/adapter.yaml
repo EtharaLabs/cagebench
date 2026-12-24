@@ -1,0 +1,8 @@
+tool: cursor
+surface_class: DesktopGui
+tier_b1: Supported
+tier_b2: Opaque
+status: BaselineCohort
+binary: cursor
+base_url_env: none
+command: cursor

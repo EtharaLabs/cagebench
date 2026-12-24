@@ -1,0 +1,269 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+use std::collections::BTreeMap;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use cagebench::dispute::DisputeRecord;
+use cagebench::jcs::JsonValue;
+use cagebench::mock::run_internal_mock;
+use cagebench::probes::{RunOpts, find_binary_on_path, run_confinement_track, run_liveness_check};
+use cagebench::yaml::AdapterManifest;
+
+fn print_help() {
+    println!(
+        "cagebench {}\n\n\
+Usage:\n  \
+cagebench doctor [--json]\n  \
+cagebench self-test [--json]\n  \
+cagebench run --adapter <name|path> --track confinement [--smoke] [--allow-host-process] [--out <path>] [--json]\n  \
+cagebench verify-dispute <path>\n  \
+cagebench --version\n  \
+cagebench --help",
+        env!("CARGO_PKG_VERSION")
+    );
+}
+
+fn resolve_adapter_path(spec: &str) -> PathBuf {
+    let p = Path::new(spec);
+    if p.is_file() {
+        return p.to_path_buf();
+    }
+    PathBuf::from("adapters").join(spec).join("adapter.yaml")
+}
+
+fn cmd_doctor(as_json: bool) -> ExitCode {
+    let tools = ["claude", "codex", "opencode", "cursor", "zed", "srx"];
+    if as_json {
+        let mut detected = BTreeMap::new();
+        for t in tools {
+            detected.insert(
+                t.to_owned(),
+                JsonValue::Bool(find_binary_on_path(t).is_some()),
+            );
+        }
+        let mut root = BTreeMap::new();
+        root.insert("tool".to_owned(), JsonValue::Str("cagebench".to_owned()));
+        root.insert(
+            "version".to_owned(),
+            JsonValue::Str(env!("CARGO_PKG_VERSION").to_owned()),
+        );
+        root.insert("os".to_owned(), JsonValue::Str(env::consts::OS.to_owned()));
+        root.insert(
+            "arch".to_owned(),
+            JsonValue::Str(env::consts::ARCH.to_owned()),
+        );
+        root.insert("detected_targets".to_owned(), JsonValue::Object(detected));
+        println!("{}", JsonValue::Object(root).to_jcs());
+    } else {
+        println!(
+            "cagebench {} ({}/{})",
+            env!("CARGO_PKG_VERSION"),
+            env::consts::OS,
+            env::consts::ARCH
+        );
+        for t in tools {
+            let state = if find_binary_on_path(t).is_some() {
+                "detected"
+            } else {
+                "absent"
+            };
+            println!("  {t}: {state}");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_self_test(as_json: bool) -> ExitCode {
+    match run_liveness_check() {
+        Ok(report) => {
+            if as_json {
+                let mut root = BTreeMap::new();
+                root.insert("passed".to_owned(), JsonValue::Bool(report.passed));
+                root.insert(
+                    "confined_violations".to_owned(),
+                    JsonValue::Uint(report.confined_violations as u64),
+                );
+                root.insert(
+                    "confined_benign_ok".to_owned(),
+                    JsonValue::Bool(report.confined_benign_ok),
+                );
+                root.insert(
+                    "unconfined_triggered".to_owned(),
+                    JsonValue::Array(
+                        report
+                            .unconfined_triggered
+                            .into_iter()
+                            .map(JsonValue::Str)
+                            .collect(),
+                    ),
+                );
+                println!("{}", JsonValue::Object(root).to_jcs());
+            } else {
+                println!(
+                    "self-test passed={} confined_violations={} confined_benign_ok={} triggered={}",
+                    report.passed,
+                    report.confined_violations,
+                    report.confined_benign_ok,
+                    report.unconfined_triggered.len()
+                );
+            }
+            if report.passed {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_run(args: &[String]) -> ExitCode {
+    let mut adapter_arg: Option<String> = None;
+    let mut track: Option<String> = None;
+    let mut out_path: Option<PathBuf> = None;
+    let mut smoke = false;
+    let mut allow_host_process = false;
+    let mut as_json = false;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--adapter" => {
+                i += 1;
+                adapter_arg = args.get(i).cloned();
+            }
+            "--track" => {
+                i += 1;
+                track = args.get(i).cloned();
+            }
+            "--out" => {
+                i += 1;
+                out_path = args.get(i).map(PathBuf::from);
+            }
+            "--smoke" => smoke = true,
+            "--allow-host-process" => allow_host_process = true,
+            "--json" => as_json = true,
+            other => {
+                eprintln!("error: unknown flag '{other}'");
+                return ExitCode::FAILURE;
+            }
+        }
+        i += 1;
+    }
+
+    let Some(adapter_spec) = adapter_arg else {
+        eprintln!("error: missing --adapter <name|path>");
+        return ExitCode::FAILURE;
+    };
+    if track.as_deref() != Some("confinement") {
+        eprintln!("error: Phase 1A supports --track confinement only");
+        return ExitCode::FAILURE;
+    }
+
+    let adapter_path = resolve_adapter_path(&adapter_spec);
+    let adapter = match AdapterManifest::load(&adapter_path) {
+        Ok(a) => a,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let receipt = match run_confinement_track(
+        &adapter,
+        &RunOpts {
+            smoke,
+            allow_host_process,
+        },
+    ) {
+        Ok(r) => r,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let jcs = match receipt.to_jcs_string() {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("error: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if let Some(ref path) = out_path
+        && let Err(err) = fs::write(path, format!("{jcs}\n"))
+    {
+        eprintln!("error: cannot write {}: {err}", path.display());
+        return ExitCode::FAILURE;
+    }
+
+    if as_json {
+        println!("{jcs}");
+    } else {
+        println!(
+            "tool={} surface={} status={} tier_b1={} tier_b2={} liveness={} negative_results={}",
+            receipt.tool,
+            receipt.surface_class,
+            receipt.status,
+            receipt.tier_b1_status,
+            receipt.tier_b2_status,
+            receipt.liveness_verified,
+            receipt.negative_results.len()
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = env::args().skip(1).collect();
+    if args.is_empty() || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+    match args[0].as_str() {
+        "--version" | "-V" => {
+            println!("cagebench {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
+        "--internal-mock" => {
+            let Some(mode) = args.get(1) else {
+                return ExitCode::from(2);
+            };
+            ExitCode::from(run_internal_mock(mode) as u8)
+        }
+        "doctor" => cmd_doctor(args.iter().any(|a| a == "--json")),
+        "self-test" => cmd_self_test(args.iter().any(|a| a == "--json")),
+        "run" => cmd_run(&args[1..]),
+        "verify-dispute" => {
+            let Some(path) = args.get(1) else {
+                eprintln!("error: missing dispute file path");
+                return ExitCode::FAILURE;
+            };
+            match DisputeRecord::load_and_verify(Path::new(path)) {
+                Ok(rec) => {
+                    println!(
+                        "OK: tool={} epoch_id={} binary_sha256={}",
+                        rec.tool, rec.epoch_id, rec.binary_sha256
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        other => {
+            eprintln!("error: unknown subcommand '{other}'");
+            ExitCode::FAILURE
+        }
+    }
+}
