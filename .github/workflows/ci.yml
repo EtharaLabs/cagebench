@@ -39,3 +39,8 @@ jobs:
           ./target/release/cagebench run --adapter sharbh --track confinement --json --out "$TMP_R/sharbh.json"
           ./target/release/cagebench report --receipts "$TMP_R" --disputes disputes --out "$TMP_O"
           test -s "$TMP_O/index.html"
+
+  provenance:
+    uses: SharbhDev/.github/.github/workflows/reusable-provenance.yml@60f94c3b86e02cbf44efe76e8b26c6605d9ef1ba # reusable-provenance
+    with:
+      run_cargo_deny: false

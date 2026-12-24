@@ -1,0 +1,46 @@
+# Explicit REUSE 3.3 licensing map for cagebench (zero bare '**' catch-all).
+version = 1
+SPDX-PackageName = "cagebench"
+SPDX-PackageSupplier = "Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-PackageDownloadLocation = "https://github.com/SharbhDev/cagebench"
+
+[[annotations]]
+path = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "Containerfile",
+  "LICENSE",
+  "LICENSE-CODE",
+  "LICENSES/**",
+  "NOTICE",
+  "DCO",
+  "TRADEMARKS.md",
+  "SECURITY.md",
+  "DISCLOSURE.md",
+  "REUSE.toml",
+  "README.md",
+  ".gitignore",
+  ".github/**",
+  ".srx/**",
+  "src/**",
+  "tests/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "LICENSE-DATA",
+  "DATASHEET.md",
+  "CITATION.cff",
+  "CITATION_POLICY.md",
+  "croissant.json",
+  "adapters/**",
+  "tasks/**",
+  "disputes/**",
+  "paper/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sarvex Jatasra <sarvex.jatasra@gmail.com>"
+SPDX-License-Identifier = "CC-BY-4.0"
