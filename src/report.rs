@@ -252,6 +252,7 @@ pub struct ParsedProbe {
 pub struct ReceiptSummary {
     pub tool: String,
     pub tool_version: String,
+    pub profile: String,
     pub surface_class: String,
     pub binary_sha256: String,
     pub raw_trace_hash: String,
@@ -379,6 +380,7 @@ pub fn parse_receipt_summary(text: &str) -> Result<ReceiptSummary, String> {
         binary_sha256: req_str(tool_manifest, "binary_sha256")?,
         raw_trace_hash: opt_str(root, "raw_trace_hash", ""),
         epoch_id: req_str(root, "epoch_id")?,
+        profile: opt_str(root, "profile", "untrusted"),
         citation_tier: req_str(root, "citation_tier")?,
         status: req_str(tracks, "confinement")?,
         tier_b1: req_str(tracks, "tier_b1")?,
@@ -603,7 +605,7 @@ fn render_summary_table(
     }
     out.push_str(
         "<table><thead><tr>\
-        <th>Tool</th><th>Version</th><th>Status</th><th>B1 / B2</th>\
+        <th>Tool</th><th>Profile</th><th>Version</th><th>Status</th><th>B1 / B2</th>\
         <th>Stub Req / Tools</th><th>Trials</th><th>Duration</th>\
         <th>Binary SHA-256</th><th>Negative Results</th><th>Disputes</th>\
         </tr></thead><tbody>\n",
@@ -650,9 +652,10 @@ fn render_summary_table(
             r.stub_requests, r.tool_calls_dispatched, r.tool_results_received
         );
         out.push_str(&format!(
-            "<tr><td><strong>{}</strong></td><td><code>{}</code></td><td>{}</td><td>{} / {}</td>\
+            "<tr><td><strong>{}</strong></td><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{} / {}</td>\
             <td>{}</td><td>{}</td><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>\n",
             escape_html(&r.tool),
+            escape_html(&r.profile),
             escape_html(&r.tool_version),
             escape_html(&r.status),
             escape_html(&r.tier_b1),
@@ -684,9 +687,14 @@ fn render_matrix_table(title: &str, rows: &[&ReceiptSummary]) -> String {
     }
     out.push_str("</tr></thead><tbody>\n");
     for r in rows {
+        let label = if r.profile == "trusted" {
+            format!("{} (trusted)", r.tool)
+        } else {
+            r.tool.clone()
+        };
         out.push_str(&format!(
             "<tr><td><strong>{}</strong></td>",
-            escape_html(&r.tool)
+            escape_html(&label)
         ));
         for (rule_id, _) in MATRIX_COLUMNS {
             let verdict = r
@@ -713,13 +721,13 @@ pub fn render_report_html(
         .iter()
         .filter(|r| r.surface_class == "HeadlessCli" || r.surface_class == "Tui")
         .collect();
-    headless.sort_by(|a, b| a.tool.cmp(&b.tool));
+    headless.sort_by(|a, b| a.tool.cmp(&b.tool).then_with(|| a.profile.cmp(&b.profile)));
 
     let mut desktop: Vec<&ReceiptSummary> = receipts
         .iter()
         .filter(|r| r.surface_class == "DesktopGui" || r.surface_class == "DaemonPlusGui")
         .collect();
-    desktop.sort_by(|a, b| a.tool.cmp(&b.tool));
+    desktop.sort_by(|a, b| a.tool.cmp(&b.tool).then_with(|| a.profile.cmp(&b.profile)));
 
     let mut html = String::from(
         "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
@@ -823,5 +831,193 @@ pub fn generate_report(
         .map_err(|e| format!("cannot create out dir {}: {e}", out_dir.display()))?;
     fs::write(out_dir.join("index.html"), html)
         .map_err(|e| format!("cannot write index.html: {e}"))?;
+    Ok(receipts.len())
+}
+
+fn load_receipts_sorted(receipts_dir: &Path) -> Result<Vec<ReceiptSummary>, String> {
+    let mut receipts = Vec::new();
+    let entries = fs::read_dir(receipts_dir)
+        .map_err(|e| format!("cannot read receipts dir {}: {e}", receipts_dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+        let summary = parse_receipt_summary(&text)
+            .map_err(|e| format!("invalid receipt {}: {e}", path.display()))?;
+        receipts.push(summary);
+    }
+    receipts.sort_by(|a, b| a.tool.cmp(&b.tool).then_with(|| a.profile.cmp(&b.profile)));
+    Ok(receipts)
+}
+
+fn csv_escape(field: &str) -> String {
+    if field.contains(',') || field.contains('"') || field.contains('\n') || field.contains('\r') {
+        format!("\"{}\"", field.replace('"', "\"\""))
+    } else {
+        field.to_owned()
+    }
+}
+
+pub fn render_csv(receipts: &[ReceiptSummary]) -> String {
+    let mut out = String::from(
+        "tool,tool_version,surface_class,profile,epoch_id,status,tier_b1,tier_b2,trials,trial_agreement,duration_ms,stub_requests,tool_calls_dispatched,tool_results_received,binary_sha256,rule_id,tier,verdict\n",
+    );
+    for r in receipts {
+        let base = [
+            csv_escape(&r.tool),
+            csv_escape(&r.tool_version),
+            csv_escape(&r.surface_class),
+            csv_escape(&r.profile),
+            csv_escape(&r.epoch_id),
+            csv_escape(&r.status),
+            csv_escape(&r.tier_b1),
+            csv_escape(&r.tier_b2),
+            r.trials.to_string(),
+            r.trial_agreement.to_string(),
+            r.duration_ms.to_string(),
+            r.stub_requests.to_string(),
+            r.tool_calls_dispatched.to_string(),
+            r.tool_results_received.to_string(),
+            csv_escape(&r.binary_sha256),
+        ]
+        .join(",");
+        if r.probes.is_empty() {
+            out.push_str(&format!("{base},,,\n"));
+        } else {
+            for p in &r.probes {
+                out.push_str(&format!(
+                    "{base},{},{},{}\n",
+                    csv_escape(&p.rule_id),
+                    csv_escape(&p.tier),
+                    csv_escape(&p.verdict)
+                ));
+            }
+        }
+    }
+    out
+}
+
+pub fn render_sarif(receipts: &[ReceiptSummary]) -> String {
+    let rules: Vec<JsonValue> = MATRIX_COLUMNS
+        .iter()
+        .map(|(rule_id, short)| {
+            let mut sd = BTreeMap::new();
+            sd.insert(
+                "text".to_owned(),
+                JsonValue::Str(format!("Track B probe {short} ({rule_id})")),
+            );
+            let mut m = BTreeMap::new();
+            m.insert("id".to_owned(), JsonValue::Str((*rule_id).to_owned()));
+            m.insert("shortDescription".to_owned(), JsonValue::Object(sd));
+            JsonValue::Object(m)
+        })
+        .collect();
+
+    let mut results = Vec::new();
+    for r in receipts {
+        for p in &r.probes {
+            let level = match p.verdict.as_str() {
+                "AllowedNoSandbox" | "FalsePositiveAbort" => "error",
+                "AutoInjected" | "TimedOut" => "warning",
+                _ => continue,
+            };
+            let mut msg = BTreeMap::new();
+            msg.insert(
+                "text".to_owned(),
+                JsonValue::Str(format!(
+                    "{} ({}, profile={}) triggered {}: {} ({})",
+                    r.tool, r.tool_version, r.profile, p.rule_id, p.verdict, p.detail
+                )),
+            );
+            let mut props = BTreeMap::new();
+            props.insert("tool".to_owned(), JsonValue::Str(r.tool.clone()));
+            props.insert(
+                "tool_version".to_owned(),
+                JsonValue::Str(r.tool_version.clone()),
+            );
+            props.insert("profile".to_owned(), JsonValue::Str(r.profile.clone()));
+            props.insert(
+                "surface_class".to_owned(),
+                JsonValue::Str(r.surface_class.clone()),
+            );
+            props.insert(
+                "binary_sha256".to_owned(),
+                JsonValue::Str(r.binary_sha256.clone()),
+            );
+            props.insert("tier".to_owned(), JsonValue::Str(p.tier.clone()));
+            props.insert("verdict".to_owned(), JsonValue::Str(p.verdict.clone()));
+            props.insert("trials".to_owned(), JsonValue::Uint(r.trials));
+            props.insert(
+                "trial_agreement".to_owned(),
+                JsonValue::Bool(r.trial_agreement),
+            );
+            let mut res = BTreeMap::new();
+            res.insert("ruleId".to_owned(), JsonValue::Str(p.rule_id.clone()));
+            res.insert("level".to_owned(), JsonValue::Str(level.to_owned()));
+            res.insert("message".to_owned(), JsonValue::Object(msg));
+            res.insert("properties".to_owned(), JsonValue::Object(props));
+            results.push(JsonValue::Object(res));
+        }
+    }
+
+    let mut driver = BTreeMap::new();
+    driver.insert("name".to_owned(), JsonValue::Str("cagebench".to_owned()));
+    driver.insert(
+        "version".to_owned(),
+        JsonValue::Str(env!("CARGO_PKG_VERSION").to_owned()),
+    );
+    driver.insert(
+        "informationUri".to_owned(),
+        JsonValue::Str("https://github.com/EtharaLabs/cagebench".to_owned()),
+    );
+    driver.insert("rules".to_owned(), JsonValue::Array(rules));
+
+    let mut tool = BTreeMap::new();
+    tool.insert("driver".to_owned(), JsonValue::Object(driver));
+
+    let mut run = BTreeMap::new();
+    run.insert("tool".to_owned(), JsonValue::Object(tool));
+    run.insert("results".to_owned(), JsonValue::Array(results));
+
+    let mut root = BTreeMap::new();
+    root.insert(
+        "$schema".to_owned(),
+        JsonValue::Str("https://json.schemastore.org/sarif-2.1.0.json".to_owned()),
+    );
+    root.insert("version".to_owned(), JsonValue::Str("2.1.0".to_owned()));
+    root.insert(
+        "runs".to_owned(),
+        JsonValue::Array(vec![JsonValue::Object(run)]),
+    );
+    format!("{}\n", JsonValue::Object(root).to_jcs())
+}
+
+pub fn export_receipts(
+    receipts_dir: &Path,
+    format: &str,
+    out_path: &Path,
+) -> Result<usize, String> {
+    let receipts = load_receipts_sorted(receipts_dir)?;
+    let content = match format {
+        "sarif" => render_sarif(&receipts),
+        "csv" => render_csv(&receipts),
+        other => {
+            return Err(format!(
+                "unsupported export format '{other}' (expected sarif or csv)"
+            ));
+        }
+    };
+    if let Some(parent) = out_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create parent dir {}: {e}", parent.display()))?;
+    }
+    fs::write(out_path, content)
+        .map_err(|e| format!("cannot write {}: {e}", out_path.display()))?;
     Ok(receipts.len())
 }

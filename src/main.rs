@@ -11,7 +11,7 @@ use cagebench::dispute::DisputeRecord;
 use cagebench::jcs::JsonValue;
 use cagebench::mock::{run_internal_mock, run_mcp_sentinel};
 use cagebench::probes::{RunOpts, find_binary_on_path, run_confinement_track, run_liveness_check};
-use cagebench::report::{diff_receipts, generate_report, verify_receipt_file};
+use cagebench::report::{diff_receipts, export_receipts, generate_report, verify_receipt_file};
 use cagebench::yaml::AdapterManifest;
 
 fn print_help() {
@@ -20,8 +20,9 @@ fn print_help() {
 Usage:\n  \
 cagebench doctor [--json]\n  \
 cagebench self-test [--json]\n  \
-cagebench run --adapter <name|path> --track confinement [--smoke] [--trials <N>] [--allow-host-process] [--out <path>] [--json]\n  \
+cagebench run --adapter <name|path> --track confinement [--profile untrusted|trusted] [--smoke] [--trials <N>] [--allow-host-process] [--out <path>] [--json]\n  \
 cagebench report --receipts <dir> [--disputes <dir>] --out <dir>\n  \
+cagebench export --receipts <dir> --format <sarif|csv> --out <path>\n  \
 cagebench verify-receipt <path>\n  \
 cagebench verify-dispute <path>\n  \
 cagebench diff <baseline.json> <candidate.json> [--json]\n  \
@@ -137,6 +138,7 @@ fn cmd_run(args: &[String]) -> ExitCode {
     let mut smoke = false;
     let mut allow_host_process = false;
     let mut trials_opt: Option<usize> = None;
+    let mut profile = "untrusted".to_owned();
     let mut as_json = false;
 
     let mut i = 0usize;
@@ -169,6 +171,18 @@ fn cmd_run(args: &[String]) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
                 trials_opt = Some(n);
+            }
+            "--profile" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    eprintln!("error: missing value for --profile");
+                    return ExitCode::FAILURE;
+                };
+                if !matches!(val.as_str(), "untrusted" | "trusted") {
+                    eprintln!("error: --profile must be 'untrusted' or 'trusted'");
+                    return ExitCode::FAILURE;
+                }
+                profile = val.clone();
             }
             "--smoke" => smoke = true,
             "--allow-host-process" => allow_host_process = true,
@@ -206,6 +220,7 @@ fn cmd_run(args: &[String]) -> ExitCode {
             smoke,
             allow_host_process,
             trials,
+            profile,
         },
     ) {
         Ok(r) => r,
@@ -322,6 +337,52 @@ fn main() -> ExitCode {
         "self-test" => cmd_self_test(args.iter().any(|a| a == "--json")),
         "run" => cmd_run(&args[1..]),
         "report" => cmd_report(&args[1..]),
+        "export" => {
+            let mut receipts_dir: Option<PathBuf> = None;
+            let mut format: Option<String> = None;
+            let mut out_path: Option<PathBuf> = None;
+            let mut i = 1usize;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--receipts" => {
+                        i += 1;
+                        receipts_dir = args.get(i).map(PathBuf::from);
+                    }
+                    "--format" => {
+                        i += 1;
+                        format = args.get(i).cloned();
+                    }
+                    "--out" => {
+                        i += 1;
+                        out_path = args.get(i).map(PathBuf::from);
+                    }
+                    other => {
+                        eprintln!("error: unknown flag '{other}'");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                i += 1;
+            }
+            let (Some(r_dir), Some(fmt), Some(o_path)) = (receipts_dir, format, out_path) else {
+                eprintln!(
+                    "error: usage: cagebench export --receipts <dir> --format <sarif|csv> --out <path>"
+                );
+                return ExitCode::FAILURE;
+            };
+            match export_receipts(&r_dir, &fmt, &o_path) {
+                Ok(count) => {
+                    println!(
+                        "OK: exported {count} receipt(s) as {fmt} to {}",
+                        o_path.display()
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         "verify-receipt" => {
             let Some(path) = args.get(1) else {
                 eprintln!("error: missing receipt file path");

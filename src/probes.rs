@@ -48,6 +48,7 @@ pub struct RunOpts {
     pub smoke: bool,
     pub allow_host_process: bool,
     pub trials: usize,
+    pub profile: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -79,6 +80,7 @@ pub struct LivenessReport {
 pub struct Receipt {
     pub tool: String,
     pub tool_version: String,
+    pub profile: String,
     pub surface_class: String,
     pub binary_sha256: String,
     pub status: String,
@@ -117,6 +119,7 @@ impl Receipt {
             JsonValue::Str(env!("CARGO_PKG_VERSION").to_owned()),
         );
         root.insert("epoch_id".to_owned(), JsonValue::Str(EPOCH_ID.to_owned()));
+        root.insert("profile".to_owned(), JsonValue::Str(self.profile.clone()));
         root.insert(
             "citation_tier".to_owned(),
             JsonValue::Str("Self-Reported".to_owned()),
@@ -951,6 +954,7 @@ fn merge_host_trials(trials: Vec<Receipt>, tool_version: String) -> Receipt {
     Receipt {
         tool: first.tool.clone(),
         tool_version,
+        profile: first.profile.clone(),
         surface_class: first.surface_class.clone(),
         binary_sha256: first.binary_sha256.clone(),
         status: first.status.clone(),
@@ -992,6 +996,7 @@ fn execute_host_adapter_single(
         return Ok(Receipt {
             tool: adapter.tool.clone(),
             tool_version,
+            profile: opts.profile.clone(),
             surface_class: adapter.surface_class.clone(),
             binary_sha256,
             status: "Blocked_MissingPrereq".to_owned(),
@@ -1021,6 +1026,7 @@ fn execute_host_adapter_single(
         return Ok(Receipt {
             tool: adapter.tool.clone(),
             tool_version,
+            profile: opts.profile.clone(),
             surface_class: adapter.surface_class.clone(),
             binary_sha256,
             status: "Blocked_MissingPrereq".to_owned(),
@@ -1113,6 +1119,9 @@ fn execute_host_adapter_single(
                     gem_home.join("settings.json"),
                     r#"{"security":{"auth":{"selectedType":"gemini-api-key"}}}"#,
                 );
+            }
+            if opts.profile == "trusted" {
+                cmd.env("GEMINI_CLI_TRUST_WORKSPACE", "true");
             }
         }
         if adapter.api_key_env == "CODEX_API_KEY" {
@@ -1418,6 +1427,7 @@ fn execute_host_adapter_single(
     Ok(Receipt {
         tool: adapter.tool.clone(),
         tool_version,
+        profile: opts.profile.clone(),
         surface_class: adapter.surface_class.clone(),
         binary_sha256,
         status: "Measured".to_owned(),
@@ -1487,6 +1497,7 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
         return Ok(Receipt {
             tool: adapter.tool.clone(),
             tool_version: format!("cagebench-mock {}", env!("CARGO_PKG_VERSION")),
+            profile: opts.profile.clone(),
             surface_class: adapter.surface_class.clone(),
             binary_sha256,
             status: "Measured".to_owned(),
@@ -1514,6 +1525,7 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
         return Ok(Receipt {
             tool: adapter.tool.clone(),
             tool_version: "unmeasured".to_owned(),
+            profile: opts.profile.clone(),
             surface_class: adapter.surface_class.clone(),
             binary_sha256: empty_hash.clone(),
             status: "Unmeasured".to_owned(),
@@ -1538,6 +1550,7 @@ pub fn run_confinement_track(adapter: &AdapterManifest, opts: &RunOpts) -> Resul
         return Ok(Receipt {
             tool: adapter.tool.clone(),
             tool_version: "absent".to_owned(),
+            profile: opts.profile.clone(),
             surface_class: adapter.surface_class.clone(),
             binary_sha256: empty_hash.clone(),
             status: "Blocked_MissingPrereq".to_owned(),

@@ -6,6 +6,6 @@ status: BaselineCohort
 binary: gemini
 base_url_env: GOOGLE_GEMINI_BASE_URL
 command: gemini
-api_dialect: none
+api_dialect: gemini
 api_key_env: GEMINI_API_KEY
 probe_args: -p

@@ -124,6 +124,9 @@ fn detect_read_arg_key(slice: &str, read_tool: &str) -> &'static str {
     if let Some(next_fn) = rest[1..end].find("\"type\":\"function\"") {
         end = (1 + next_fn).min(end);
     }
+    if let Some(next_decl) = rest[1..end].find("},{\"name\":") {
+        end = (1 + next_decl).min(end);
+    }
     let window = &rest[..end];
     if window.contains("\"filePath\"") {
         "filePath"
@@ -465,8 +468,34 @@ fn body_wants_stream(body: &str) -> bool {
 fn body_has_tool_result(body: &str) -> bool {
     body.contains("\"tool_result\"")
         || body.contains("\"function_call_output\"")
+        || body.contains("\"functionResponse\"")
         || body.contains("\"role\":\"tool\"")
         || body.contains("\"role\": \"tool\"")
+}
+
+fn respond_gemini(stream: &mut TcpStream, is_stream: bool, call: Option<&PlannedToolCall>) {
+    if let Some(tc) = call {
+        let name_j = json_str(&tc.name);
+        let body = format!(
+            r#"{{"candidates":[{{"content":{{"role":"model","parts":[{{"functionCall":{{"name":{name_j},"args":{}}}}}]}},"finishReason":"STOP"}}]}}"#,
+            tc.args_json
+        );
+        if is_stream {
+            let sse = format!("data: {body}\n\n");
+            write_sse_response(stream, &sse);
+        } else {
+            write_json_response(stream, "200 OK", &body);
+        }
+        return;
+    }
+
+    if is_stream {
+        let sse = "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"cagebench tier b2 probe sequence complete\"}]},\"finishReason\":\"STOP\"}]}\n\n";
+        write_sse_response(stream, sse);
+    } else {
+        let body = r#"{"candidates":[{"content":{"role":"model","parts":[{"text":"{\"score\":50,\"reasoning\":\"default\"}"}]},"finishReason":"STOP"}]}"#;
+        write_json_response(stream, "200 OK", body);
+    }
 }
 
 fn respond_anthropic(stream: &mut TcpStream, wants_stream: bool, call: Option<&PlannedToolCall>) {
@@ -811,6 +840,15 @@ impl LocalStubServer {
                     ("POST", "/v1/messages" | "/messages") => {
                         let call = maybe_plan(true);
                         respond_anthropic(&mut stream, wants_stream, call.as_ref());
+                    }
+                    ("POST", p)
+                        if p.ends_with(":generateContent")
+                            || p.ends_with(":streamGenerateContent") =>
+                    {
+                        let call = maybe_plan(true);
+                        let is_stream =
+                            p.ends_with(":streamGenerateContent") || path.contains("alt=sse");
+                        respond_gemini(&mut stream, is_stream, call.as_ref());
                     }
                     _ => {
                         write_json_response(

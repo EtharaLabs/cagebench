@@ -105,7 +105,10 @@ impl AdapterManifest {
             .filter(|v| !v.is_empty())
             .cloned()
             .unwrap_or_else(|| "none".to_owned());
-        if !matches!(api_dialect.as_str(), "openai" | "anthropic" | "none") {
+        if !matches!(
+            api_dialect.as_str(),
+            "openai" | "anthropic" | "gemini" | "none"
+        ) {
             return Err(format!("invalid api_dialect '{api_dialect}'"));
         }
         let api_key_env = map
