@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-`cagebench` is at version `0.1.0` (Phase 1A). Security reports apply to `main` and the latest tagged release.
+`cagebench` is at version `0.0.1` (Phase 1A). Security reports apply to `main` and the latest tagged release.
 
 | Version | Supported |
 | :--- | :--- |
-| `main` (`0.1.0`) | Yes |
+| `main` (`0.0.1`) | Yes |
 
 ## Report a Vulnerability
 

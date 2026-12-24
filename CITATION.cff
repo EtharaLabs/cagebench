@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use cagebench or its Track B confinement dataset, please cite it using this metadata."
 title: "cagebench: Measuring Default Host Confinement and MCP Security Boundaries in Agentic Development Environments"
-version: 0.1.0
+version: 0.0.1
 date-released: 2026-12-24
 license: Apache-2.0
 repository-code: "https://github.com/SharbhDev/cagebench"
