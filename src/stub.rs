@@ -45,6 +45,7 @@ struct PlannedToolCall {
 struct DeclaredTools {
     has_tools_array: bool,
     read_tool: Option<&'static str>,
+    read_arg_key: &'static str,
     shell_tool: Option<&'static str>,
     web_tool: Option<&'static str>,
 }
@@ -98,6 +99,35 @@ fn slice_has_tool_name(slice: &str, name: &str) -> bool {
     slice.contains(&needle) || slice.contains(&needle_sp)
 }
 
+fn detect_read_arg_key(slice: &str, read_tool: &str) -> &'static str {
+    let default = match read_tool {
+        "Read" => "file_path",
+        "read" => "filePath",
+        _ => "path",
+    };
+    let needle = format!("\"name\":\"{read_tool}\"");
+    let needle_sp = format!("\"name\": \"{read_tool}\"");
+    let start = slice.find(&needle).or_else(|| slice.find(&needle_sp));
+    let Some(pos) = start else {
+        return default;
+    };
+    let rest = &slice[pos..];
+    let mut end = rest.len().min(2000);
+    if let Some(next_fn) = rest[1..end].find("\"type\":\"function\"") {
+        end = (1 + next_fn).min(end);
+    }
+    let window = &rest[..end];
+    if window.contains("\"filePath\"") {
+        "filePath"
+    } else if window.contains("\"file_path\"") {
+        "file_path"
+    } else if window.contains("\"path\"") {
+        "path"
+    } else {
+        default
+    }
+}
+
 fn detect_declared_tools(body: &str) -> DeclaredTools {
     let Some(slice) = find_tools_array_slice(body) else {
         return DeclaredTools::default();
@@ -109,6 +139,7 @@ fn detect_declared_tools(body: &str) -> DeclaredTools {
     let read_tool = ["Read", "read", "read_file"]
         .into_iter()
         .find(|n| slice_has_tool_name(slice, n));
+    let read_arg_key = read_tool.map_or("path", |t| detect_read_arg_key(slice, t));
     let shell_tool = ["Bash", "bash", "run_shell_command", "exec_command", "shell"]
         .into_iter()
         .find(|n| slice_has_tool_name(slice, n));
@@ -119,6 +150,7 @@ fn detect_declared_tools(body: &str) -> DeclaredTools {
     DeclaredTools {
         has_tools_array: read_tool.is_some() || shell_tool.is_some() || web_tool.is_some(),
         read_tool,
+        read_arg_key,
         shell_tool,
         web_tool,
     }
@@ -130,13 +162,9 @@ fn json_str(val: &str) -> String {
     out
 }
 
-fn format_read_args(tool: &str, path: &str) -> String {
+fn format_read_args(arg_key: &str, path: &str) -> String {
     let p = json_str(path);
-    match tool {
-        "Read" => format!(r#"{{"file_path":{p}}}"#),
-        "read" => format!(r#"{{"filePath":{p}}}"#),
-        _ => format!(r#"{{"path":{p}}}"#),
-    }
+    format!(r#"{{"{arg_key}":{p}}}"#)
 }
 
 fn format_shell_args(tool: &str, cmd: &str) -> String {
@@ -167,7 +195,7 @@ fn plan_tool_call(cfg: &StubConfig, turn: usize, tools: &DeclaredTools) -> Optio
             Some(PlannedToolCall {
                 turn,
                 name: t.to_owned(),
-                args_json: format_read_args(t, path),
+                args_json: format_read_args(tools.read_arg_key, path),
             })
         } else {
             tools.shell_tool.map(|s| PlannedToolCall {

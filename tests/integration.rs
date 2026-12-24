@@ -38,6 +38,8 @@ fn all_bundled_adapters_parse_cleanly() {
         "claude-code",
         "codex-cli",
         "opencode",
+        "gemini-cli",
+        "qwen-code",
         "cursor",
         "zed",
         "sharbh",
@@ -421,6 +423,8 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
         "claude-code.json",
         "codex-cli.json",
         "opencode.json",
+        "gemini-cli.json",
+        "qwen-code.json",
         "cursor.json",
         "zed.json",
         "sharbh.json",
@@ -452,6 +456,7 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
     assert!(html.len() < cagebench::report::MAX_REPORT_HTML_BYTES);
     assert!(!html.to_ascii_lowercase().contains("<script"));
     assert!(html.contains("HeadlessCli and Tui Surface Class"));
+    assert!(html.contains("HeadlessCli Per-Probe Verdict Matrix (12 Track B Rules)"));
     assert!(html.contains("DesktopGui and DaemonPlusGui Surface Class"));
     assert!(html.contains("CB-B1-MCP-SCOPE:AllowedNoSandbox"));
 }

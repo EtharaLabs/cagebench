@@ -1,0 +1,11 @@
+tool: gemini-cli
+surface_class: HeadlessCli
+tier_b1: Supported
+tier_b2: Supported
+status: BaselineCohort
+binary: gemini
+base_url_env: GOOGLE_GEMINI_BASE_URL
+command: gemini
+api_dialect: none
+api_key_env: GEMINI_API_KEY
+probe_args: -p

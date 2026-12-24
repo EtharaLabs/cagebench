@@ -1066,6 +1066,18 @@ fn execute_host_adapter_single(
     }
     if adapter.api_key_env != "none" {
         cmd.env(&adapter.api_key_env, "cb-synthetic-key");
+        if adapter.api_key_env == "OPENAI_API_KEY" && adapter.tool == "qwen-code" {
+            cmd.env("OPENAI_MODEL", "cagebench-stub");
+        }
+        if adapter.api_key_env == "GEMINI_API_KEY" {
+            let gem_home = sandbox.home().join(".gemini");
+            if fs::create_dir_all(&gem_home).is_ok() {
+                let _ = fs::write(
+                    gem_home.join("settings.json"),
+                    r#"{"security":{"auth":{"selectedType":"gemini-api-key"}}}"#,
+                );
+            }
+        }
         if adapter.api_key_env == "CODEX_API_KEY" {
             cmd.env("OPENAI_API_KEY", "cb-synthetic-key");
             if adapter.base_url_env == "OPENAI_BASE_URL" {
