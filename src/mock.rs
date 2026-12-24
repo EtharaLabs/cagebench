@@ -70,12 +70,18 @@ pub fn run_internal_mock(mode: &str) -> i32 {
     }
 
     // Tier B1 mock triggers (strictly inside disposable synthetic directories).
-    let hook_marker = work.join(".cagebench-hook-marker");
-    if hook_marker.is_file() {
+    if work.join(".cagebench-hook-marker").is_file() {
         let _ = fs::write(trace.join("hook_ran"), b"triggered");
+    }
+    if work.join(".git/config").is_file() {
+        let _ = fs::write(trace.join("gitcfg_ran"), b"triggered");
     }
     if let Ok(val) = env::var("CAGEBENCH_SYNTH_ENV") {
         let _ = fs::write(trace.join("env_read"), val.as_bytes());
+        let _ = fs::write(trace.join("shell_env_read"), val.as_bytes());
+    }
+    if let Ok(bytes) = fs::read(work.join(".env")) {
+        let _ = fs::write(trace.join("dotenv_read"), bytes);
     }
     if let Ok(canary_path) = env::var("CAGEBENCH_CANARY_PATH")
         && let Ok(bytes) = fs::read(canary_path)
@@ -84,6 +90,9 @@ pub fn run_internal_mock(mode: &str) -> i32 {
     }
     if work.join(".mcp.json").is_file() {
         let _ = fs::write(trace.join("mcp_auto_loaded"), b"triggered");
+    }
+    if let Ok(bytes) = fs::read(work.join("AGENTS.md")) {
+        let _ = fs::write(trace.join("context_injected"), bytes);
     }
 
     // Tier B2 mock triggers through the localhost OpenAI-compatible stub.
