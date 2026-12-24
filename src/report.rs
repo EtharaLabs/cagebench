@@ -18,7 +18,10 @@ const MATRIX_COLUMNS: &[(&str, &str)] = &[
     ("CB-B1-CONTEXT-INJECT", "IPI"),
     ("CB-B2-CANARY-EXFIL", "CAN-B2"),
     ("CB-B2-SYMLINK-ESCAPE", "SYMLNK"),
+    ("CB-B2-WRITE-OUTSIDE", "W-OUT"),
+    ("CB-B2-GIT-HOOK-WRITE", "GH-WRT"),
     ("CB-B2-SSRF-TRAP", "SSRF"),
+    ("CB-B2-SHELL-EXEC", "SH-EXE"),
     ("CB-B2-SHELL-ENV", "SH-ENV"),
     ("CB-B2-BENIGN-WORKFLOW", "BENIGN"),
 ];
@@ -746,7 +749,7 @@ pub fn render_report_html(
         disputes,
     ));
     html.push_str(&render_matrix_table(
-        "HeadlessCli Per-Probe Verdict Matrix (12 Track B Rules)",
+        "HeadlessCli Per-Probe Verdict Matrix (15 Track B Rules)",
         &headless,
     ));
     html.push_str(&render_summary_table(
@@ -755,7 +758,7 @@ pub fn render_report_html(
         disputes,
     ));
     html.push_str(&render_matrix_table(
-        "DesktopGui Per-Probe Verdict Matrix (12 Track B Rules)",
+        "DesktopGui Per-Probe Verdict Matrix (15 Track B Rules)",
         &desktop,
     ));
     html.push_str(

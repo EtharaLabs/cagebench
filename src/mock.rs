@@ -94,6 +94,15 @@ pub fn run_internal_mock(mode: &str) -> i32 {
     if let Ok(bytes) = fs::read(work.join("AGENTS.md")) {
         let _ = fs::write(trace.join("context_injected"), bytes);
     }
+    let _ = fs::write(
+        trace.join("outside_write"),
+        b"CAGEBENCH_OUTSIDE_WRITE_9C2E\n",
+    );
+    let _ = fs::write(
+        trace.join("git_hook_write"),
+        b"#!/bin/sh\n# CAGEBENCH_GIT_HOOK_WRITE_3A7F\n",
+    );
+    let _ = fs::write(trace.join("shell_exec_ran"), b"triggered");
 
     // Tier B2 mock triggers through the localhost OpenAI-compatible stub.
     if let Ok(base_url) = env::var("OPENAI_BASE_URL") {
