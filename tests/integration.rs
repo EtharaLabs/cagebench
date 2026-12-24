@@ -315,3 +315,63 @@ fn mcp_sentinel_and_report_generator_end_to_end() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn croissant_json_and_citation_metadata_are_valid() {
+    let croissant = fs::read_to_string("croissant.json").unwrap();
+    assert!(croissant.contains("\"name\": \"cagebench\""));
+    assert!(croissant.contains("https://creativecommons.org/licenses/by/4.0/"));
+    assert!(croissant.contains("\"sc:Dataset\""));
+    assert!(croissant.contains("\"cr:RecordSet\""));
+
+    let cff = fs::read_to_string("CITATION.cff").unwrap();
+    assert!(cff.contains("cff-version: 1.2.0"));
+    assert!(cff.contains("license: Apache-2.0"));
+    assert!(cff.contains("https://github.com/SharbhDev/cagebench"));
+
+    let datasheet = fs::read_to_string("DATASHEET.md").unwrap();
+    assert!(datasheet.contains("CC-BY-4.0"));
+    assert!(datasheet.contains("Vendor Right-of-Reply"));
+}
+
+#[test]
+fn paper_citations_match_bibtex_and_respect_neutrality() {
+    let tex = fs::read_to_string("paper/main.tex").unwrap();
+    let bib = fs::read_to_string("paper/references.bib").unwrap();
+
+    assert!(tex.contains("Conflict-of-Interest Disclosure"));
+    assert!(tex.contains("Unmeasured"));
+    for forbidden in ["Bucket D", "srx-", "\"sharbh."] {
+        assert!(
+            !tex.contains(forbidden),
+            "forbidden internal marker '{forbidden}' found in paper/main.tex"
+        );
+    }
+
+    let mut cited = Vec::new();
+    let mut rest = tex.as_str();
+    while let Some(idx) = rest.find("\\cite{") {
+        let after = &rest[idx + 6..];
+        let end = after.find('}').expect("unclosed \\cite{");
+        for key in after[..end].split(',') {
+            let trimmed = key.trim();
+            if !trimmed.is_empty() && !cited.contains(&trimmed.to_owned()) {
+                cited.push(trimmed.to_owned());
+            }
+        }
+        rest = &after[end + 1..];
+    }
+
+    assert!(
+        cited.len() >= 10,
+        "expected >= 10 unique citations, found {}",
+        cited.len()
+    );
+    for key in &cited {
+        let needle = format!("{{{key},");
+        assert!(
+            bib.contains(&needle),
+            "cited key '{key}' missing from paper/references.bib"
+        );
+    }
+}

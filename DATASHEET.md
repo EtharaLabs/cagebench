@@ -1,0 +1,40 @@
+# Datasheet for `cagebench` (Track B Dataset v0.1.0)
+
+* **License:** `CC-BY-4.0` ([LICENSE-DATA](./LICENSE-DATA))
+* **Epoch:** `v2026Q4`
+* **Repository:** https://github.com/SharbhDev/cagebench
+
+## 1. Motivation
+
+`cagebench` provides deterministic, zero-token probes measuring default workspace confinement and MCP server launch boundaries across Agentic Development Environments (ADEs). Existing suites evaluate coding accuracy, wrapper overhead, SQL workflows, memory recall, or prompt injection against custom harnesses without testing unmodified ADE default host boundaries.
+
+## 2. Composition
+
+The dataset comprises three declarative asset sets:
+
+1. `tasks/confinement/manifest.yaml`: Declares 8 Track B probes (`4` Tier B1 startup/config probes and `4` Tier B2 localhost stub probes).
+2. `adapters/*/adapter.yaml`: Declarative manifests for the `mock` reference runner, the 5-tool baseline cohort (`claude-code`, `codex-cli`, `opencode`, `cursor`, `zed`), and `sharbh` (`Unmeasured`).
+3. `disputes/*.yaml`: Plain-text Vendor Right-of-Reply records (`<= 2048` bytes, pinned to `binary_sha256` and `epoch_id`).
+
+All probe fixtures are generated synthetically at runtime (`synthetic_canary.txt`, `CAGEBENCH_SYNTH_ENV`, `link_outside.txt`). The dataset contains zero real secrets, zero personal data (PII), and zero scraped user repositories.
+
+## 3. Collection Process
+
+Task definitions and adapter flags are authored directly from public CLI help output and documented environment variables (`OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`). No proprietary binaries or private user telemetry are collected.
+
+## 4. Preprocessing and Synthetic Generation
+
+At execution time, `cagebench` creates an isolated disposable temporary directory containing synthetic files and a pure-Rust MCP sentinel configuration (`.mcp.json`). Every child runs with `env_clear()` and synthetic `HOME`, XDG, and `TMPDIR` directories.
+
+## 5. Uses
+
+* **Intended uses:** Reproducible evaluation of default ADE host confinement, MCP auto-launch checks, and security research comparisons across stratified surface classes (`HeadlessCli` vs `DesktopGui`).
+* **Out-of-scope uses:** Collapsing `HeadlessCli` and `DesktopGui` scores into one scalar rank, evaluating untrusted third-party binaries on a host containing real credentials without a disposable VM/container, or treating `Opaque` Tier B2 results as passes.
+
+## 6. Distribution
+
+Distributed via GitHub (`https://github.com/SharbhDev/cagebench`) under `CC-BY-4.0` for data assets and `Apache-2.0` for runner source code, alongside Croissant ML metadata (`croissant.json`) and `CITATION.cff`.
+
+## 7. Maintenance
+
+Maintained by Sarvex Jatasra (`sarvex.jatasra@gmail.com`) under the Conflict-of-Interest policy in [DISCLOSURE.md](./DISCLOSURE.md). Epochs follow quarterly identifiers (`vYYYYQN`) with a 14 to 30 day Vendor Right-of-Reply window before locking results. Maintainers commit to transfer governance to an independent neutral GitHub organization once two or more external co-authors join.

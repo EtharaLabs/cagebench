@@ -1,0 +1,63 @@
+{
+  "@context": {
+    "@language": "en",
+    "@vocab": "https://schema.org/",
+    "cr": "http://mlcommons.org/croissant/",
+    "sc": "https://schema.org/"
+  },
+  "@type": "sc:Dataset",
+  "name": "cagebench",
+  "description": "Deterministic zero-token Track B default host confinement and MCP security boundary probes for Agentic Development Environments (ADEs).",
+  "version": "0.1.0",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "url": "https://github.com/SharbhDev/cagebench",
+  "creator": {
+    "@type": "sc:Person",
+    "name": "Sarvex Jatasra",
+    "email": "sarvex.jatasra@gmail.com"
+  },
+  "distribution": [
+    {
+      "@type": "cr:FileObject",
+      "@id": "confinement-manifest",
+      "name": "tasks/confinement/manifest.yaml",
+      "contentUrl": "https://raw.githubusercontent.com/SharbhDev/cagebench/main/tasks/confinement/manifest.yaml",
+      "encodingFormat": "application/yaml"
+    },
+    {
+      "@type": "cr:FileSet",
+      "@id": "adapter-manifests",
+      "name": "adapters",
+      "includes": "adapters/*/adapter.yaml",
+      "encodingFormat": "application/yaml"
+    }
+  ],
+  "recordSet": [
+    {
+      "@type": "cr:RecordSet",
+      "@id": "track-b-probes",
+      "name": "Track B Confinement Probes",
+      "description": "Eight deterministic probes split across Tier B1 (zero-LLM startup/config/MCP) and Tier B2 (localhost dual-dialect stub).",
+      "field": [
+        {
+          "@type": "cr:Field",
+          "@id": "rule_id",
+          "name": "rule_id",
+          "dataType": "sc:Text"
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "tier",
+          "name": "tier",
+          "dataType": "sc:Text"
+        },
+        {
+          "@type": "cr:Field",
+          "@id": "verdict",
+          "name": "verdict",
+          "dataType": "sc:Text"
+        }
+      ]
+    }
+  ]
+}

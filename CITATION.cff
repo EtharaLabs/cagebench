@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use cagebench or its Track B confinement dataset, please cite it using this metadata."
+title: "cagebench: Measuring Default Host Confinement and MCP Security Boundaries in Agentic Development Environments"
+version: 0.1.0
+date-released: 2026-12-24
+license: Apache-2.0
+repository-code: "https://github.com/SharbhDev/cagebench"
+url: "https://github.com/SharbhDev/cagebench"
+authors:
+  - given-names: Sarvex
+    family-names: Jatasra
+    email: sarvex.jatasra@gmail.com
+keywords:
+  - benchmark
+  - security
+  - confinement
+  - mcp
+  - agentic-development-environment

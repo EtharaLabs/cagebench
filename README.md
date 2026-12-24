@@ -42,6 +42,13 @@ Do not collapse `HeadlessCli` and `DesktopGui` scores into one scalar rank.
 
 Phase 1A runs synthetic-canary checks inside a disposable temporary workspace and synthetic home directory with `env_clear()`. Operators should run untrusted third-party binaries inside a disposable VM or container (`Containerfile` is included).
 
+## Research Paper and Dataset Artifacts
+
+- Technical report source: [paper/main.tex](./paper/main.tex) and verified bibliography [paper/references.bib](./paper/references.bib)
+- Dataset datasheet: [DATASHEET.md](./DATASHEET.md) (`CC-BY-4.0`)
+- Croissant ML metadata: [croissant.json](./croissant.json)
+- Citation metadata: [CITATION.cff](./CITATION.cff)
+
 ## Vendor Right-of-Reply
 
 Tool maintainers may submit a plain-text `disputes/<tool>.yaml` record (`<= 2048` bytes, pinned to `binary_sha256` and `epoch_id`) during the 14 to 30 day review window. Validate files with `cagebench verify-dispute <path>`. See [CITATION_POLICY.md](./CITATION_POLICY.md) and [disputes/README.md](./disputes/README.md).

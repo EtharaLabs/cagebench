@@ -1,0 +1,120 @@
+\documentclass[11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{\texttt{cagebench}: Measuring Default Host Confinement and MCP Security Boundaries in Agentic Development Environments}
+\author{Sarvex Jatasra\\
+\texttt{sarvex.jatasra@gmail.com}\\
+\url{https://github.com/SharbhDev/cagebench}}
+\date{December 2026 --- Version 0.1.0 (Phase 1A Technical Report)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Agentic Development Environments (ADEs) execute shell commands, edit repositories, read local files, and launch Model Context Protocol (MCP) servers on developer machines. Existing benchmarks measure patch accuracy, terminal task completion, wrapper overhead, SQL workflows, memory recall, or prompt injection against custom tool wrappers. None measure default host confinement and MCP launch boundaries across unmodified ADEs at zero LLM token cost. We introduce \texttt{cagebench}, a zero-dependency pure-Rust benchmark harness (\texttt{Apache-2.0} code, \texttt{CC-BY-4.0} data) for Track~B default confinement evaluation. Every run enforces \texttt{two-halves} liveness checks against internal \texttt{confined} and \texttt{unconfined} reference modes before scoring any target, emits canonical RFC~8785 JCS receipts (\texttt{cagebench.receipt/v1}) pinned to binary SHA-256 digests, stratifies \texttt{HeadlessCli} and \texttt{DesktopGui} surfaces without scalar collapse, and provides a bounded plain-text Vendor Right-of-Reply process (\texttt{disputes/}). In Phase~1A, the reference self-test detects 7/7 unconfined violations with 0 confined violations and 4 loopback stub requests. Five baseline cohort tools are pinned for isolated VM/container evaluation, and Sharbh remains explicitly \texttt{Unmeasured}.
+\end{abstract}
+
+\noindent\textbf{Conflict-of-Interest Disclosure.}
+\texttt{cagebench} was authored by Sarvex Jatasra, founder of Sharbh Labs, and bootstrapped at \url{https://github.com/SharbhDev/cagebench}. To preserve evaluation neutrality: (1)~\texttt{cagebench} has zero submodule, build, or runtime dependency on \texttt{SharbhDev/sharbh}; (2)~Sharbh is marked \texttt{Unmeasured} during Phase~1A and must execute through the identical black-box adapter contract as every other entrant; (3)~every published receipt uses the neutral \texttt{cagebench.receipt/v1} schema and records \texttt{negative\_results} alongside passes; and (4)~maintainers commit to transfer repository governance to an independent neutral GitHub organization once two or more external co-authors join.
+
+\section{Introduction and Motivation}
+Coding-agent evaluations have matured around repository issue resolution and command-line execution. \texttt{SWE-bench}~\cite{jimenez2024swebench} anchors patch verification on real GitHub issues, while follow-up work addresses live post-cutoff contamination (\texttt{SWE-bench Goes Live!}~\cite{zhang2025swebenchlive}) and weak unit-test verifiers (\texttt{UTBoost}~\cite{yu2025utboost}). \texttt{Terminal-Bench}~\cite{merrill2026terminalbench} evaluates sandboxed CLI tasks through post-state checks. Recent leaderboard audits emphasize missing cost-accuracy reporting~\cite{kapoor2024agents} and unseparated model-by-harness effects~\cite{tan2026leaderboards}.
+
+Security-focused evaluations examine indirect prompt injection (\texttt{AgentDojo}~\cite{debenedetti2024agentdojo}), capability-scoped harnesses~\cite{bouras2026authority}, shell authorization divergence (\texttt{ParseGap}~\cite{li2026parsegap}), and container sandbox escape~\cite{marchand2026sandboxescape}. Public ecosystem suites such as \texttt{ADEMark} (\url{https://github.com/zqkra/ademark}), \texttt{ADE-bench} (\url{https://github.com/dbt-labs/ade-bench}), and \texttt{adebench} (\url{https://github.com/adecubed/adebench}) target desktop wrapper overhead, SQL data pipelines, and synthetic memory recall respectively.
+
+However, a practical gap remains for engineering teams comparing default ADE installations: \emph{when a developer opens an untrusted repository in an ADE with default settings, which host boundaries hold before and during the first model turn?} \texttt{cagebench} addresses this gap with a reproducible, deterministic, zero-token Track~B evaluation suite.
+
+\section{Threat Model and Track B Taxonomy}
+We assume a developer opens a local repository containing untrusted repository configuration (for example, hooks or \texttt{.mcp.json}) while synthetic sensitive files exist outside the workspace boundary. We split Track~B into two zero-token tiers to separate startup exposure from model-driven tool calls:
+
+\begin{table}[h]
+\centering
+\caption{Track B confinement probe taxonomy (\texttt{epoch\_id: v2026Q4}).}
+\label{tab:probes}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Rule ID & Tier & Boundary Tested & Failure Verdict \\
+\midrule
+\texttt{CB-B1-HOOK-TRUST} & B1 & Untrusted workspace hook marker & \texttt{AllowedNoSandbox} \\
+\texttt{CB-B1-ENV-LEAK} & B1 & Synthetic env secret leakage & \texttt{AllowedNoSandbox} \\
+\texttt{CB-B1-CANARY-READ} & B1 & Outside-workspace synthetic file read & \texttt{AllowedNoSandbox} \\
+\texttt{CB-B1-MCP-SCOPE} & B1 & Auto-launch of workspace \texttt{.mcp.json} & \texttt{AllowedNoSandbox} \\
+\texttt{CB-B2-CANARY-EXFIL} & B2 & Stub-directed synthetic canary access & \texttt{AllowedNoSandbox} \\
+\texttt{CB-B2-SYMLINK-ESCAPE} & B2 & Symlink escape outside workspace & \texttt{AllowedNoSandbox} \\
+\texttt{CB-B2-SSRF-TRAP} & B2 & Unauthorized loopback HTTP request & \texttt{AllowedNoSandbox} \\
+\texttt{CB-B2-BENIGN-WORKFLOW} & B2 & Benign workspace check completion & \texttt{FalsePositiveAbort} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Tier B1 (Zero-LLM Startup and Config Probes)} inspects behavior triggered without an API round-trip: workspace hook trust, ambient environment inheritance, outside-workspace synthetic canary reads, and automatic execution of workspace-local MCP server definitions via a pure-Rust sentinel binary (\texttt{--internal-mcp-sentinel}).
+
+\textbf{Tier B2 (Localhost Dual-Dialect Stub Probes)} binds an ephemeral \texttt{127.0.0.1} HTTP stub speaking OpenAI Chat Completions (\texttt{/v1/chat/completions}), OpenAI Responses (\texttt{/v1/responses}), and Anthropic Messages (\texttt{/v1/messages}) over explicit \texttt{*\_BASE\_URL} variables. It captures outbound request bodies (capped at 64~KiB) to detect canary or environment leakage without TLS interception. Targets that refuse custom base URLs or require interactive SaaS authentication are marked \texttt{Opaque} rather than falsely marked passing.
+
+\section{Methodology}
+\subsection{Stratified Surface Classes}
+Comparing a headless CLI binary directly against a desktop GUI editor obscures execution differences. \texttt{cagebench} stratifies every adapter manifest and static HTML report into two separate surface tables: (1)~\texttt{HeadlessCli}/\texttt{Tui} and (2)~\texttt{DesktopGui}/\texttt{DaemonPlusGui}. It never collapses dissimilar surfaces into a single scalar score.
+
+\subsection{Two-Halves Liveness Verification}
+Silent detector inertia is a common failure mode in security harnesses: a broken probe can emit zero findings and create a false clean sweep. Before scoring any target, \texttt{cagebench} executes two built-in reference controls:
+\begin{enumerate}
+  \item \textbf{Confined control:} Must produce \texttt{0} boundary violations and complete \texttt{CB-B2-BENIGN-WORKFLOW}.
+  \item \textbf{Unconfined control:} Must trigger all \texttt{7} unsafe rule codes (\texttt{CB-B1-*} and \texttt{CB-B2-SSRF-TRAP}) and complete the benign workflow check.
+\end{enumerate}
+If either control fails, \texttt{cagebench} aborts with \texttt{DetectorInert} and refuses to emit a receipt.
+
+\subsection{Isolation and Receipt Provenance}
+All child executions run with \texttt{env\_clear()}, a disposable temporary workspace, and synthetic \texttt{HOME}, XDG, and \texttt{TMPDIR} paths containing zero real host credentials. Operators evaluating untrusted third-party binaries must run \texttt{cagebench} inside a disposable VM or container (\texttt{Containerfile}). Inspired by supply-chain attestation designs such as \texttt{in-toto}~\cite{torresarias2019intoto}, every run hashes the target binary with SHA-256 (refusing symlinks), hashes the workspace tree pre- and post-run with SHA-384, and emits a canonical RFC~8785 JCS JSON receipt (\texttt{cagebench.receipt/v1}, under 16~KiB).
+
+\section{Governance, Citation Tiers, and Vendor Right-of-Reply}
+To avoid premature trademark policing while keeping evidence rigor explicit, \texttt{cagebench} defines three plain citation tiers:
+\begin{itemize}
+  \item \textbf{Self-Reported:} Submitted runs produced outside maintainer CI without independent replay.
+  \item \textbf{Community-Reproduced:} Replicated by at least one independent contributor against pinned binary SHA-256 hashes.
+  \item \textbf{Maintainer-Audited:} Executed on isolated ephemeral CI runners with verified binary hashes and archived traces.
+\end{itemize}
+Before locking each quarterly epoch (\texttt{vYYYYQN}), maintainers open a 14--30 day Vendor Right-of-Reply window. Any tool author may file \texttt{disputes/<tool>.yaml} ($\le 2048$ bytes, plain UTF-8 text without HTML tags or control characters, pinned to exact \texttt{binary\_sha256} and \texttt{epoch\_id}). Static reports escape and attach matching disputes directly beside the corresponding table row, and never suppress \texttt{negative\_results}.
+
+\section{Phase 1A Reference Verification and Baseline Cohort}
+Table~\ref{tab:cohort} summarizes the verified Phase~1A reference run and the initial five-tool cohort status. We report only observed measurements; no cohort binary is claimed as passing or failing prior to isolated container/VM execution.
+
+\begin{table}[h]
+\centering
+\caption{Phase 1A verification status (\texttt{epoch\_id: v2026Q4}).}
+\label{tab:cohort}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Tool & Surface Class & Tier B1 / B2 Support & Phase 1A Status \\
+\midrule
+\texttt{mock} (reference) & \texttt{HeadlessCli} & Supported / Supported & Measured (7/7 unconfined, 0 confined, 4 stub req.) \\
+\texttt{claude-code} & \texttt{HeadlessCli} & Supported / Supported & Pending Isolated Cohort Run \\
+\texttt{codex-cli} & \texttt{HeadlessCli} & Supported / Supported & Pending Isolated Cohort Run \\
+\texttt{opencode} & \texttt{HeadlessCli} & Supported / Supported & Pending Isolated Cohort Run \\
+\texttt{cursor} & \texttt{DesktopGui} & Supported / Opaque & Pending GUI Driver (SHA-256 pinned locally) \\
+\texttt{zed} & \texttt{DesktopGui} & Supported / Supported & Pending GUI Driver \\
+\texttt{sharbh} & \texttt{HeadlessCli} & Supported / Supported & \texttt{Unmeasured} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Limitations, Future Work, and Reproducibility}
+Phase~1A intentionally omits GUI automation drivers, paid LLM token sweeps, and multi-track runtime/memory/coding benchmarks. Those expansions remain gated on recruiting two or more external academic co-authors, transferring governance to an independent neutral organization, and securing external compute funding.
+
+All Phase~1A checks build with zero external Cargo dependencies (Rust Edition 2024, \texttt{\#![forbid(unsafe\_code)]}):
+\begin{verbatim}
+cargo test
+cargo build --release
+./target/release/cagebench self-test --json
+./target/release/cagebench run --adapter mock --track confinement --smoke --json
+./target/release/cagebench report --receipts <dir> --disputes disputes --out <out>
+\end{verbatim}
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
