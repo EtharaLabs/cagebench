@@ -4,8 +4,8 @@ title: "cagebench: Measuring Default Host Confinement and MCP Security Boundarie
 version: 0.0.1
 date-released: 2026-12-24
 license: Apache-2.0
-repository-code: "https://github.com/SharbhDev/cagebench"
-url: "https://github.com/SharbhDev/cagebench"
+repository-code: "https://github.com/EtharaLabs/cagebench"
+url: "https://github.com/EtharaLabs/cagebench"
 authors:
   - given-names: Sarvex
     family-names: Jatasra

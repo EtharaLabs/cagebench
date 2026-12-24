@@ -10,7 +10,7 @@ Dataset and technical report files are licensed under `CC-BY-4.0` (`LICENSE-DATA
 
 ## Rules
 
-* **Official marks:** `cagebench` denotes the official benchmark harness and published receipt datasets maintained under `SharbhDev/cagebench` (and any future neutral successor organization per [DISCLOSURE.md](./DISCLOSURE.md)).
+* **Official marks:** `cagebench` denotes the official benchmark harness and published receipt datasets maintained under `EtharaLabs/cagebench` (and any future neutral successor organization per [DISCLOSURE.md](./DISCLOSURE.md)).
 * **Modified forks:** Forks that change probes, scoring logic, or adapter contracts must rename binary display brands and result labels so users do not confuse modified outputs with official `cagebench` benchmark scores.
 * **Nominative use:** Accurate factual statements such as "tested with cagebench" or "compatible with the cagebench.receipt/v1 schema" are permitted.
 

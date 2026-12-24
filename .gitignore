@@ -2,9 +2,7 @@
 *.tmp
 .DS_Store
 receipts-local/
-paper/*.pdf
 paper/*.aux
-paper/*.bbl
 paper/*.blg
 paper/*.log
 paper/*.out

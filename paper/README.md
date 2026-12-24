@@ -1,6 +1,6 @@
 # Building the Technical Report
 
-The source for the Phase 1A `cagebench` technical report lives in `main.tex` with verified references in `references.bib`. Compiled PDFs and LaTeX build artifacts are gitignored.
+The source for the Phase 1A `cagebench` technical report lives in `main.tex` with verified references in `references.bib`, pre-generated `main.bbl` (for standalone `pdflatex` and arXiv AutoTeX builds), and the compiled PDF `main.pdf`. Temporary LaTeX build artifacts (`.aux`, `.blg`, `.log`, `.out`, `.fls`, `.fdb_latexmk`) are gitignored.
 
 ```sh
 cd paper

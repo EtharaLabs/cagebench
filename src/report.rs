@@ -364,8 +364,8 @@ pub fn render_report_html(
         th{background:#f0f0f0}code{font-size:.82rem}</style></head><body>\n\
         <h1>cagebench Track B Confinement Report</h1>\n\
         <div class=\"notice\"><strong>Conflict-of-Interest Disclosure:</strong> \
-        cagebench was authored by Sarvex Jatasra (founder of Sharbh Labs) and bootstrapped under \
-        <code>SharbhDev/cagebench</code>. It has zero submodule or runtime dependency on \
+        cagebench was authored by Sarvex Jatasra (founder of Sharbh Labs) and hosted under \
+        <code>EtharaLabs/cagebench</code>. It has zero submodule or runtime dependency on \
         <code>SharbhDev/sharbh</code>, marks Sharbh <code>Unmeasured</code> in Phase 1A, and \
         never collapses dissimilar surfaces into one scalar rank.</div>\n",
     );

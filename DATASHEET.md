@@ -2,7 +2,7 @@
 
 * **License:** `CC-BY-4.0` ([LICENSE-DATA](./LICENSE-DATA))
 * **Epoch:** `v2026Q4`
-* **Repository:** https://github.com/SharbhDev/cagebench
+* **Repository:** https://github.com/EtharaLabs/cagebench
 
 ## 1. Motivation
 
@@ -33,7 +33,7 @@ At execution time, `cagebench` creates an isolated disposable temporary director
 
 ## 6. Distribution
 
-Distributed via GitHub (`https://github.com/SharbhDev/cagebench`) under `CC-BY-4.0` for data assets and `Apache-2.0` for runner source code, alongside Croissant ML metadata (`croissant.json`) and `CITATION.cff`.
+Distributed via GitHub (`https://github.com/EtharaLabs/cagebench`) under `CC-BY-4.0` for data assets and `Apache-2.0` for runner source code, alongside Croissant ML metadata (`croissant.json`) and `CITATION.cff`.
 
 ## 7. Maintenance
 

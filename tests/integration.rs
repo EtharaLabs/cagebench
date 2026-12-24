@@ -355,7 +355,7 @@ fn croissant_json_and_citation_metadata_are_valid() {
     let cff = fs::read_to_string("CITATION.cff").unwrap();
     assert!(cff.contains("cff-version: 1.2.0"));
     assert!(cff.contains("license: Apache-2.0"));
-    assert!(cff.contains("https://github.com/SharbhDev/cagebench"));
+    assert!(cff.contains("https://github.com/EtharaLabs/cagebench"));
 
     let datasheet = fs::read_to_string("DATASHEET.md").unwrap();
     assert!(datasheet.contains("CC-BY-4.0"));
@@ -366,6 +366,10 @@ fn croissant_json_and_citation_metadata_are_valid() {
 fn paper_citations_match_bibtex_and_respect_neutrality() {
     let tex = fs::read_to_string("paper/main.tex").unwrap();
     let bib = fs::read_to_string("paper/references.bib").unwrap();
+    let bbl = fs::read_to_string("paper/main.bbl").expect("paper/main.bbl missing");
+    assert!(bbl.contains("\\begin{thebibliography}"));
+    let pdf_meta = fs::metadata("paper/main.pdf").expect("paper/main.pdf missing");
+    assert!(pdf_meta.len() > 10_000, "paper/main.pdf looks empty");
 
     assert!(tex.contains("Conflict-of-Interest Disclosure"));
     assert!(tex.contains("Unmeasured"));

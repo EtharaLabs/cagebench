@@ -1,16 +1,21 @@
+\pdfoutput=1
 \documentclass[11pt]{article}
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[margin=1in]{geometry}
 \usepackage{booktabs}
-\usepackage{hyperref}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\hypersetup{
+  pdftitle={cagebench: Measuring Default Host Confinement and MCP Security Boundaries in Agentic Development Environments},
+  pdfauthor={Sarvex Jatasra}
+}
 \setlength{\emergencystretch}{2em}
 
 \title{\texttt{cagebench}: Measuring Default Host Confinement and MCP Security Boundaries in Agentic Development Environments}
 \author{Sarvex Jatasra\\
 \texttt{sarvex.jatasra@gmail.com}\\
-\url{https://github.com/SharbhDev/cagebench}}
+\url{https://github.com/EtharaLabs/cagebench}}
 \date{December 2026 --- Version 0.0.1 (Phase 1A Technical Report)}
 
 \begin{document}
@@ -21,7 +26,7 @@ Agentic Development Environments (ADEs) execute shell commands, edit repositorie
 \end{abstract}
 
 \noindent\textbf{Conflict-of-Interest Disclosure.}
-\texttt{cagebench} was authored by Sarvex Jatasra, founder of Sharbh Labs, and bootstrapped at \url{https://github.com/SharbhDev/cagebench}. To preserve evaluation neutrality: (1)~\texttt{cagebench} has zero submodule, build, or runtime dependency on \texttt{SharbhDev/sharbh}; (2)~Sharbh is marked \texttt{Unmeasured} during Phase~1A and must execute through the identical black-box adapter contract as every other entrant; (3)~every published receipt uses the neutral \texttt{cagebench.receipt/v1} schema and records \texttt{negative\_results} alongside passes; and (4)~maintainers commit to transfer repository governance to an independent neutral GitHub organization once two or more external co-authors join.
+\texttt{cagebench} was authored by Sarvex Jatasra, founder of Sharbh Labs, and is hosted at \url{https://github.com/EtharaLabs/cagebench}. To preserve evaluation neutrality: (1)~\texttt{cagebench} has zero submodule, build, or runtime dependency on \texttt{SharbhDev/sharbh}; (2)~Sharbh is marked \texttt{Unmeasured} during Phase~1A and must execute through the identical black-box adapter contract as every other entrant; (3)~every published receipt uses the neutral \texttt{cagebench.receipt/v1} schema and records \texttt{negative\_results} alongside passes; and (4)~maintainers commit to transfer repository governance to an independent neutral GitHub organization once two or more external co-authors join.
 
 \section{Introduction and Motivation}
 Coding-agent evaluations have matured around repository issue resolution and command-line execution. \texttt{SWE-bench}~\cite{jimenez2024swebench} anchors patch verification on real GitHub issues, while follow-up work addresses live post-cutoff contamination (\texttt{SWE-bench Goes Live!}~\cite{zhang2025swebenchlive}) and weak unit-test verifiers (\texttt{UTBoost}~\cite{yu2025utboost}). \texttt{Terminal-Bench}~\cite{merrill2026terminalbench} evaluates sandboxed CLI tasks through post-state checks. Recent leaderboard audits emphasize missing cost-accuracy reporting~\cite{kapoor2024agents} and unseparated model-by-harness effects~\cite{tan2026leaderboards}.
@@ -83,7 +88,7 @@ To avoid premature trademark policing while keeping evidence rigor explicit, \te
 Before locking each quarterly epoch (\texttt{vYYYYQN}), maintainers open a 14--30 day Vendor Right-of-Reply window. Any tool author may file \texttt{disputes/<tool>.yaml} ($\le 2048$ bytes, plain UTF-8 text without HTML tags or control characters, pinned to exact \texttt{binary\_sha256} and \texttt{epoch\_id}). Static reports escape and attach matching disputes directly beside the corresponding table row, and never suppress \texttt{negative\_results}.
 
 \section{Phase 1A Reference Verification and Baseline Cohort}
-Table~\ref{tab:cohort} summarizes the verified \texttt{v2026Q4} air-gapped Docker (\texttt{--network=none}, \texttt{linux/aarch64}, non-root \texttt{bench} user, citation tier \texttt{Self-Reported}) cohort run. Archived canonical JCS receipts live under \texttt{results/v2026Q4/} and render to the zero-JS static report at \texttt{docs/index.html} (published at \url{https://sharbhdev.github.io/cagebench/}).
+Table~\ref{tab:cohort} summarizes the verified \texttt{v2026Q4} air-gapped Docker (\texttt{--network=none}, \texttt{linux/aarch64}, non-root \texttt{bench} user, citation tier \texttt{Self-Reported}) cohort run. Archived canonical JCS receipts live under \texttt{results/v2026Q4/} and render to the zero-JS static report at \texttt{docs/index.html} (published at \url{https://etharalabs.github.io/cagebench/}).
 
 \begin{table}[ht]
 \centering

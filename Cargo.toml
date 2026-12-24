@@ -4,7 +4,7 @@ version = "0.0.1"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0"
-repository = "https://github.com/SharbhDev/cagebench"
+repository = "https://github.com/EtharaLabs/cagebench"
 description = "Open-source ADE default confinement and MCP boundary benchmark"
 
 [dependencies]

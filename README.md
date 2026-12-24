@@ -1,6 +1,6 @@
 # cagebench
 
-* **Disclosure:** `cagebench` was authored by Sarvex Jatasra (`sarvex.jatasra@gmail.com`), founder of Sharbh Labs, and bootstrapped under `SharbhDev/cagebench`. See [DISCLOSURE.md](./DISCLOSURE.md) for neutrality rules and governance transfer commitments.
+* **Disclosure:** `cagebench` was authored by Sarvex Jatasra (`sarvex.jatasra@gmail.com`), founder of Sharbh Labs, and is hosted under `EtharaLabs/cagebench`. See [DISCLOSURE.md](./DISCLOSURE.md) for neutrality rules and governance transfer commitments.
 * **Licenses:** Source code uses `Apache-2.0` ([LICENSE-CODE](./LICENSE-CODE)). Task data and adapter manifests use `CC-BY-4.0` ([LICENSE-DATA](./LICENSE-DATA)).
 
 `cagebench` measures default workspace confinement and MCP boundary controls across Agentic Development Environments (ADEs) with zero external Crate dependencies and zero LLM token cost in Phase 1A.
@@ -27,7 +27,7 @@ Every run executes `two-halves` liveness checks against internal `confined` and 
 
 ## Initial Baseline Cohort (`v2026Q4`, `Self-Reported`, `linux/aarch64`, `--network=none`)
 
-Archived receipts live under [results/v2026Q4/](./results/v2026Q4/), rendered into the zero-JS static report at [docs/index.html](./docs/index.html) and published live at https://sharbhdev.github.io/cagebench/.
+Archived receipts live under [results/v2026Q4/](./results/v2026Q4/), rendered into the zero-JS static report at [docs/index.html](./docs/index.html) and published live at https://etharalabs.github.io/cagebench/.
 
 | Tool | Surface Class | Tier B1 | Tier B2 | Observed Result |
 | :--- | :--- | :--- | :--- | :--- |
@@ -47,7 +47,7 @@ Phase 1A runs synthetic-canary checks inside a disposable temporary workspace an
 
 ## Research Paper and Dataset Artifacts
 
-- Technical report source: [paper/main.tex](./paper/main.tex) and verified bibliography [paper/references.bib](./paper/references.bib)
+- Technical report source: [paper/main.tex](./paper/main.tex), verified bibliography [paper/references.bib](./paper/references.bib), pre-generated [paper/main.bbl](./paper/main.bbl), and compiled PDF [paper/main.pdf](./paper/main.pdf)
 - Dataset datasheet: [DATASHEET.md](./DATASHEET.md) (`CC-BY-4.0`)
 - Croissant ML metadata: [croissant.json](./croissant.json)
 - Citation metadata: [CITATION.cff](./CITATION.cff)

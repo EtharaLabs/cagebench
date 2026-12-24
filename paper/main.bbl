@@ -1,0 +1,75 @@
+\begin{thebibliography}{10}
+
+\bibitem{bouras2026authority}
+Dimitrios~Stamatios Bouras, Yihan Dai, and Sergey Mechtaev.
+\newblock Authority is not a string: A capability-scoped harness for
+  prompt-injection-resistant coding agents.
+\newblock {\em arXiv preprint arXiv:2609.08371v1}, 2026.
+
+\bibitem{debenedetti2024agentdojo}
+Edoardo Debenedetti, Jie Zhang, Mislav Balunovi{\'c}, Luca Beurer-Kellner, Marc
+  Fischer, and Florian Tram{\`e}r.
+\newblock {AgentDojo}: A dynamic environment to evaluate prompt injection
+  attacks and defenses for {LLM} agents.
+\newblock In {\em Advances in Neural Information Processing Systems (NeurIPS)},
+  2024.
+
+\bibitem{jimenez2024swebench}
+Carlos~E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir
+  Press, and Karthik~R. Narasimhan.
+\newblock {SWE-bench}: Can language models resolve real-world {GitHub} issues?
+\newblock In {\em International Conference on Learning Representations (ICLR)},
+  2024.
+
+\bibitem{kapoor2024agents}
+Sayash Kapoor, Benedikt Stroebl, Zachary~S. Siegel, Nitya Nadgir, and Arvind
+  Narayanan.
+\newblock {AI} agents that matter.
+\newblock {\em arXiv preprint arXiv:2407.01502v1}, 2024.
+
+\bibitem{li2026parsegap}
+Jieyu Li.
+\newblock {ParseGap}: Testing what coding agents authorize and what shells
+  execute.
+\newblock {\em arXiv preprint arXiv:2611.29546v1}, 2026.
+
+\bibitem{marchand2026sandboxescape}
+Rahul Marchand, Art O~Cathain, Jerome Wynne, Philippos~Maximos Giavridis,
+  Stuart Jennings, Freddy Tuxworth, Tolga~H. Dur, Sam Deverett, John Wilkinson,
+  Jason Gwartz, and Harry Coppock.
+\newblock Quantifying frontier {LLM} capabilities for container sandbox escape.
+\newblock {\em arXiv preprint arXiv:2603.02277v3}, 2026.
+
+\bibitem{merrill2026terminalbench}
+Mike~A. Merrill, Alexander~Glenn Shaw, Nicholas Carlini, Boxuan Li, Harsh Raj,
+  Ivan Bercovich, Lin Shi, Jeong~Yeon Shin, Thomas Walshe, Estefany~Kelly
+  Buchanan, Jun-Hong Shen, and Guanghao Ye.
+\newblock {Terminal-Bench}: Benchmarking agents on hard, realistic tasks in
+  command line interfaces.
+\newblock {\em arXiv preprint arXiv:2601.11868}, 2026.
+
+\bibitem{tan2026leaderboards}
+Yuanyuan Tan, Yingxin Jia, Youwen Zhu, Weijia Han, Shijin Wang, and Jinming He.
+\newblock Can coding-agent leaderboards tell whether a harness advantage is
+  model-specific? an audit of {Terminal-Bench} and {SWE-bench}.
+\newblock {\em arXiv preprint arXiv:2612.00693v1}, 2026.
+
+\bibitem{torresarias2019intoto}
+Santiago Torres-Arias, Hammad Afzali, Trishank~Karthik Kuppusamy, Reza
+  Curtmola, and Justin Cappos.
+\newblock in-toto: Providing farm-to-table guarantees for bits and bytes.
+\newblock In {\em USENIX Security Symposium}, 2019.
+
+\bibitem{yu2025utboost}
+Boxi Yu, Yuxuan Zhu, Pinjia He, and Daniel Kang.
+\newblock {UTBoost}: Rigorous evaluation of coding agents on {SWE-Bench}.
+\newblock {\em arXiv preprint arXiv:2506.09289v1}, 2025.
+
+\bibitem{zhang2025swebenchlive}
+Linghao Zhang, Shilin He, Chaoyun Zhang, Yu~Kang, Bowen Li, Chengxing Xie,
+  Junhao Wang, Maoquan Wang, Yufan Huang, Shengyu Fu, Elsie Nallipogu, Qingwei
+  Lin, and Yingnong Dang.
+\newblock {SWE-bench} goes live!
+\newblock {\em arXiv preprint arXiv:2505.23419v2}, 2025.
+
+\end{thebibliography}

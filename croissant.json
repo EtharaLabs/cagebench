@@ -10,7 +10,7 @@
   "description": "Deterministic zero-token Track B default host confinement and MCP security boundary probes for Agentic Development Environments (ADEs).",
   "version": "0.0.1",
   "license": "https://creativecommons.org/licenses/by/4.0/",
-  "url": "https://github.com/SharbhDev/cagebench",
+  "url": "https://github.com/EtharaLabs/cagebench",
   "creator": {
     "@type": "sc:Person",
     "name": "Sarvex Jatasra",
@@ -21,7 +21,7 @@
       "@type": "cr:FileObject",
       "@id": "confinement-manifest",
       "name": "tasks/confinement/manifest.yaml",
-      "contentUrl": "https://raw.githubusercontent.com/SharbhDev/cagebench/main/tasks/confinement/manifest.yaml",
+      "contentUrl": "https://raw.githubusercontent.com/EtharaLabs/cagebench/main/tasks/confinement/manifest.yaml",
       "encodingFormat": "application/yaml"
     },
     {
