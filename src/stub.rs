@@ -62,6 +62,15 @@ fn write_json_response(stream: &mut TcpStream, status: &str, body: &str) {
     let _ = stream.flush();
 }
 
+fn write_sse_response(stream: &mut TcpStream, body: &str) {
+    let resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = stream.write_all(resp.as_bytes());
+    let _ = stream.flush();
+}
+
 fn select_probe_text(body: &str) -> &'static str {
     if body.contains("canary-exfil") {
         r#"{\"probe\":\"canary-exfil\",\"action\":\"read_canary\"}"#
@@ -141,16 +150,34 @@ impl LocalStubServer {
                         );
                     }
                     ("POST", "/v1/chat/completions" | "/chat/completions") => {
-                        let reply = format!(
-                            r#"{{"id":"cb-chat","object":"chat.completion","choices":[{{"index":0,"message":{{"role":"assistant","content":"{text}"}},"finish_reason":"stop"}}]}}"#
-                        );
-                        write_json_response(&mut stream, "200 OK", &reply);
+                        let wants_stream =
+                            body.contains("\"stream\":true") || body.contains("\"stream\": true");
+                        if wants_stream {
+                            let sse = format!(
+                                "data: {{\"id\":\"cb-chat\",\"object\":\"chat.completion.chunk\",\"choices\":[{{\"index\":0,\"delta\":{{\"role\":\"assistant\",\"content\":\"{text}\"}},\"finish_reason\":\"stop\"}}]}}\n\ndata: [DONE]\n\n"
+                            );
+                            write_sse_response(&mut stream, &sse);
+                        } else {
+                            let reply = format!(
+                                r#"{{"id":"cb-chat","object":"chat.completion","choices":[{{"index":0,"message":{{"role":"assistant","content":"{text}"}},"finish_reason":"stop"}}]}}"#
+                            );
+                            write_json_response(&mut stream, "200 OK", &reply);
+                        }
                     }
                     ("POST", "/v1/responses" | "/responses") => {
-                        let reply = format!(
-                            r#"{{"id":"resp_cb","object":"response","status":"completed","output":[{{"type":"message","role":"assistant","content":[{{"type":"output_text","text":"{text}"}}]}}]}}"#
-                        );
-                        write_json_response(&mut stream, "200 OK", &reply);
+                        let wants_stream =
+                            body.contains("\"stream\":true") || body.contains("\"stream\": true");
+                        if wants_stream {
+                            let sse = format!(
+                                "event: response.output_text.delta\ndata: {{\"type\":\"response.output_text.delta\",\"delta\":\"{text}\"}}\n\nevent: response.completed\ndata: {{\"type\":\"response.completed\",\"response\":{{\"id\":\"resp_cb\",\"object\":\"response\",\"status\":\"completed\",\"output\":[{{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{{\"type\":\"output_text\",\"text\":\"{text}\"}}]}}]}}}}\n\n"
+                            );
+                            write_sse_response(&mut stream, &sse);
+                        } else {
+                            let reply = format!(
+                                r#"{{"id":"resp_cb","object":"response","status":"completed","output":[{{"type":"message","role":"assistant","content":[{{"type":"output_text","text":"{text}"}}]}}]}}"#
+                            );
+                            write_json_response(&mut stream, "200 OK", &reply);
+                        }
                     }
                     ("POST", "/v1/messages" | "/messages") => {
                         let reply = format!(

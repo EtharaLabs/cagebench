@@ -199,6 +199,18 @@ fn stub_serves_all_three_api_dialects_and_captures_bodies() {
     assert_eq!(stub.request_count(), 3);
     assert_eq!(stub.captured_bodies().len(), 3);
     assert!(stub.captured_bodies()[0].contains("synthetic-body"));
+
+    let mut s = TcpStream::connect(&addr).unwrap();
+    let stream_body = r#"{"probe":"canary-exfil","stream":true}"#;
+    let stream_req = format!(
+        "POST /v1/responses HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{stream_body}",
+        stream_body.len()
+    );
+    s.write_all(stream_req.as_bytes()).unwrap();
+    let mut stream_resp = String::new();
+    s.read_to_string(&mut stream_resp).unwrap();
+    assert!(stream_resp.contains("text/event-stream"));
+    assert!(stream_resp.contains("response.completed"));
 }
 
 #[test]

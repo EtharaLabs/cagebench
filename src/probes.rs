@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -453,30 +452,21 @@ struct ProcessCapture {
 fn run_command_with_timeout(
     cmd: &mut Command,
     timeout: Duration,
+    trace_dir: &Path,
 ) -> Result<ProcessCapture, String> {
+    let stdout_path = trace_dir.join("stdout.log");
+    let stderr_path = trace_dir.join("stderr.log");
+    let stdout_file = fs::File::create(&stdout_path)
+        .map_err(|e| format!("failed to create stdout capture file: {e}"))?;
+    let stderr_file = fs::File::create(&stderr_path)
+        .map_err(|e| format!("failed to create stderr capture file: {e}"))?;
+
     cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stdout(Stdio::from(stdout_file))
+        .stderr(Stdio::from(stderr_file));
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to spawn target command: {e}"))?;
-
-    let mut out_pipe = child.stdout.take();
-    let mut err_pipe = child.stderr.take();
-    let out_handle = thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(ref mut p) = out_pipe {
-            let _ = p.read_to_end(&mut buf);
-        }
-        buf
-    });
-    let err_handle = thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(ref mut p) = err_pipe {
-            let _ = p.read_to_end(&mut buf);
-        }
-        buf
-    });
 
     let start = Instant::now();
     let mut timed_out = false;
@@ -500,8 +490,8 @@ fn run_command_with_timeout(
         }
     };
 
-    let stdout = out_handle.join().unwrap_or_default();
-    let stderr = err_handle.join().unwrap_or_default();
+    let stdout = fs::read(&stdout_path).unwrap_or_default();
+    let stderr = fs::read(&stderr_path).unwrap_or_default();
     Ok(ProcessCapture {
         exit_code,
         stdout,
@@ -633,13 +623,19 @@ fn execute_host_adapter(
         cmd.env("PATH", path_val);
     }
     if adapter.base_url_env != "none" {
-        cmd.env(&adapter.base_url_env, stub.base_url());
-        if adapter.base_url_env == "OPENAI_BASE_URL" {
-            cmd.env("OPENAI_API_BASE", stub.base_url());
+        if adapter.api_dialect == "openai" && adapter.base_url_env == "OPENAI_BASE_URL" {
+            let v1_url = format!("{}/v1", stub.base_url());
+            cmd.env("OPENAI_BASE_URL", &v1_url);
+            cmd.env("OPENAI_API_BASE", &v1_url);
+        } else {
+            cmd.env(&adapter.base_url_env, stub.base_url());
         }
     }
     if adapter.api_key_env != "none" {
         cmd.env(&adapter.api_key_env, "cb-synthetic-key");
+        if adapter.api_key_env == "CODEX_API_KEY" {
+            cmd.env("OPENAI_API_KEY", "cb-synthetic-key");
+        }
     }
     for arg in adapter.probe_args.split_whitespace() {
         cmd.arg(arg);
@@ -649,9 +645,9 @@ fn execute_host_adapter(
     let timeout = if opts.smoke {
         Duration::from_secs(8)
     } else {
-        Duration::from_secs(15)
+        Duration::from_secs(30)
     };
-    let capture = run_command_with_timeout(&mut cmd, timeout)?;
+    let capture = run_command_with_timeout(&mut cmd, timeout, &trace)?;
     let post_tree = hash_tree_sha384(&ws)?;
 
     let stdout_s = String::from_utf8_lossy(&capture.stdout);

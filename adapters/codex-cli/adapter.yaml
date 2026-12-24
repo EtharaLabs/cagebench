@@ -7,5 +7,5 @@ binary: codex
 base_url_env: OPENAI_BASE_URL
 command: codex
 api_dialect: openai
-api_key_env: OPENAI_API_KEY
+api_key_env: CODEX_API_KEY
 probe_args: exec
