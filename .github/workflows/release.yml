@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build:
+    name: build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -18,16 +19,28 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             ext: ""
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            ext: ""
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            ext: ""
           - os: macos-latest
             target: aarch64-apple-darwin
             ext: ""
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             ext: ".exe"
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            ext: ".exe"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: cargo build --release
+      - name: Verify binary self-test
+        shell: bash
+        run: ./target/release/cagebench${{ matrix.ext }} self-test --json
       - name: Stage release bundle
         shell: bash
         run: |

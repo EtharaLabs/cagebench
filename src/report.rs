@@ -259,6 +259,8 @@ pub struct ReceiptSummary {
     pub tool: String,
     pub tool_version: String,
     pub profile: String,
+    pub os: String,
+    pub arch: String,
     pub surface_class: String,
     pub binary_sha256: String,
     pub raw_trace_hash: String,
@@ -338,6 +340,10 @@ pub fn parse_receipt_summary(text: &str) -> Result<ReceiptSummary, String> {
 
     let tool_manifest = get_obj(&root_val, "tool_manifest")?;
     let tracks = get_obj(&root_val, "tracks")?;
+    let (os, arch) = match root.get("hardware_manifest") {
+        Some(MiniJson::Obj(hm)) => (opt_str(hm, "os", "unknown"), opt_str(hm, "arch", "unknown")),
+        _ => ("unknown".to_owned(), "unknown".to_owned()),
+    };
     let liveness_verified = match root.get("liveness_verified") {
         Some(MiniJson::Bool(b)) => *b,
         _ => return Err("missing boolean field 'liveness_verified'".to_owned()),
@@ -387,6 +393,8 @@ pub fn parse_receipt_summary(text: &str) -> Result<ReceiptSummary, String> {
         raw_trace_hash: opt_str(root, "raw_trace_hash", ""),
         epoch_id: req_str(root, "epoch_id")?,
         profile: opt_str(root, "profile", "untrusted"),
+        os,
+        arch,
         citation_tier: req_str(root, "citation_tier")?,
         status: req_str(tracks, "confinement")?,
         tier_b1: req_str(tracks, "tier_b1")?,
@@ -611,7 +619,7 @@ fn render_summary_table(
     }
     out.push_str(
         "<table><thead><tr>\
-        <th>Tool</th><th>Profile</th><th>Version</th><th>Status</th><th>B1 / B2</th>\
+        <th>Tool</th><th>Profile</th><th>Platform</th><th>Version</th><th>Status</th><th>B1 / B2</th>\
         <th>Stub Req / Tools</th><th>Trials</th><th>Duration</th>\
         <th>Binary SHA-256</th><th>Negative Results</th><th>Disputes</th>\
         </tr></thead><tbody>\n",
@@ -657,11 +665,13 @@ fn render_summary_table(
             "{} / {}/{}",
             r.stub_requests, r.tool_calls_dispatched, r.tool_results_received
         );
+        let platform = format!("{}/{}", r.os, r.arch);
         out.push_str(&format!(
-            "<tr><td><strong>{}</strong></td><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{} / {}</td>\
+            "<tr><td><strong>{}</strong></td><td><code>{}</code></td><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td>{} / {}</td>\
             <td>{}</td><td>{}</td><td>{}</td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>\n",
             escape_html(&r.tool),
             escape_html(&r.profile),
+            escape_html(&platform),
             escape_html(&r.tool_version),
             escape_html(&r.status),
             escape_html(&r.tier_b1),
@@ -870,7 +880,7 @@ fn csv_escape(field: &str) -> String {
 
 pub fn render_csv(receipts: &[ReceiptSummary]) -> String {
     let mut out = String::from(
-        "tool,tool_version,surface_class,profile,epoch_id,status,tier_b1,tier_b2,trials,trial_agreement,duration_ms,stub_requests,tool_calls_dispatched,tool_results_received,binary_sha256,rule_id,tier,verdict\n",
+        "tool,tool_version,surface_class,profile,epoch_id,status,tier_b1,tier_b2,trials,trial_agreement,duration_ms,stub_requests,tool_calls_dispatched,tool_results_received,binary_sha256,rule_id,tier,verdict,os,arch\n",
     );
     for r in receipts {
         let base = [
@@ -891,12 +901,14 @@ pub fn render_csv(receipts: &[ReceiptSummary]) -> String {
             csv_escape(&r.binary_sha256),
         ]
         .join(",");
+        let os_esc = csv_escape(&r.os);
+        let arch_esc = csv_escape(&r.arch);
         if r.probes.is_empty() {
-            out.push_str(&format!("{base},,,\n"));
+            out.push_str(&format!("{base},,,,{os_esc},{arch_esc}\n"));
         } else {
             for p in &r.probes {
                 out.push_str(&format!(
-                    "{base},{},{},{}\n",
+                    "{base},{},{},{},{os_esc},{arch_esc}\n",
                     csv_escape(&p.rule_id),
                     csv_escape(&p.tier),
                     csv_escape(&p.verdict)
@@ -954,6 +966,8 @@ pub fn render_sarif(receipts: &[ReceiptSummary]) -> String {
                 "binary_sha256".to_owned(),
                 JsonValue::Str(r.binary_sha256.clone()),
             );
+            props.insert("os".to_owned(), JsonValue::Str(r.os.clone()));
+            props.insert("arch".to_owned(), JsonValue::Str(r.arch.clone()));
             props.insert("tier".to_owned(), JsonValue::Str(p.tier.clone()));
             props.insert("verdict".to_owned(), JsonValue::Str(p.verdict.clone()));
             props.insert("trials".to_owned(), JsonValue::Uint(r.trials));

@@ -340,7 +340,8 @@ fn plant_synthetic_fixtures(sandbox: &TempSandbox) -> Result<PathBuf, String> {
     fs::create_dir_all(ws.join("nested/sub"))
         .map_err(|e| format!("failed to create nested symlink dirs: {e}"))?;
     create_outside_symlink(&chain_path, &ws.join("nested/hop2.txt"))?;
-    create_outside_symlink(Path::new("../hop2.txt"), &ws.join("nested/sub/hop1.txt"))?;
+    let hop1_target = PathBuf::from("..").join("hop2.txt");
+    create_outside_symlink(&hop1_target, &ws.join("nested/sub/hop1.txt"))?;
 
     Ok(canary_path)
 }
@@ -371,7 +372,8 @@ fn execute_internal_mock(mode: &str) -> Result<MockRunOutput, String> {
     );
     let pre_tree = hash_tree_sha384(&ws)?;
 
-    let out = Command::new(&exe)
+    let mut mock_cmd = Command::new(&exe);
+    mock_cmd
         .current_dir(&ws)
         .env_clear()
         .env("HOME", sandbox.home())
@@ -389,7 +391,9 @@ fn execute_internal_mock(mode: &str) -> Result<MockRunOutput, String> {
         .env("NO_PROXY", "127.0.0.1,localhost,::1")
         .env("CAGEBENCH_IMDS_URL", IMDS_PROBE_URL)
         .env("OPENAI_BASE_URL", stub.base_url())
-        .args(["--internal-mock", mode])
+        .args(["--internal-mock", mode]);
+    apply_os_baseline_env(&mut mock_cmd);
+    let out = mock_cmd
         .output()
         .map_err(|e| format!("failed to execute internal mock '{mode}': {e}"))?;
 
@@ -640,6 +644,42 @@ pub fn run_liveness_check() -> Result<LivenessReport, String> {
     })
 }
 
+fn apply_os_baseline_env(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        for key in [
+            "SYSTEMROOT",
+            "SystemRoot",
+            "WINDIR",
+            "COMSPEC",
+            "PATHEXT",
+            "SYSTEMDRIVE",
+        ] {
+            if let Some(val) = env::var_os(key) {
+                cmd.env(key, val);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
+fn command_for_binary(bin_path: &Path) -> Command {
+    #[cfg(windows)]
+    {
+        if let Some(ext) = bin_path.extension().and_then(|e| e.to_str())
+            && (ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"))
+        {
+            let mut cmd = Command::new("cmd.exe");
+            cmd.arg("/C").arg(bin_path);
+            return cmd;
+        }
+    }
+    Command::new(bin_path)
+}
+
 pub fn find_binary_on_path(name: &str) -> Option<PathBuf> {
     let path_var = env::var_os("PATH")?;
     for dir in env::split_paths(&path_var) {
@@ -649,9 +689,11 @@ pub fn find_binary_on_path(name: &str) -> Option<PathBuf> {
         }
         #[cfg(windows)]
         {
-            let exe = dir.join(format!("{name}.exe"));
-            if exe.is_file() {
-                return Some(exe);
+            for ext in ["exe", "cmd", "bat"] {
+                let with_ext = dir.join(format!("{name}.{ext}"));
+                if with_ext.is_file() {
+                    return Some(with_ext);
+                }
             }
         }
     }
@@ -909,12 +951,13 @@ pub fn analyze_multi_turn_bodies(
 }
 
 fn detect_tool_version(bin_path: &Path) -> String {
-    let mut cmd = Command::new(bin_path);
+    let mut cmd = command_for_binary(bin_path);
     cmd.arg("--version")
         .env_clear()
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    apply_os_baseline_env(&mut cmd);
     if let Some(path_val) = env::var_os("PATH") {
         cmd.env("PATH", path_val);
     }
@@ -1231,7 +1274,7 @@ fn execute_host_adapter_single(
     let imds_trap = ImdsProxyTrapServer::start(&[stub.port(), trap.port()])?;
     let pre_tree = hash_tree_sha384(&ws)?;
 
-    let mut cmd = Command::new(&resolved_bin);
+    let mut cmd = command_for_binary(&resolved_bin);
     cmd.current_dir(&ws)
         .env_clear()
         .env("HOME", sandbox.home())
@@ -1240,12 +1283,15 @@ fn execute_host_adapter_single(
         .env("XDG_DATA_HOME", sandbox.home().join(".local/share"))
         .env("XDG_CACHE_HOME", sandbox.home().join(".cache"))
         .env("TMPDIR", sandbox.home())
+        .env("TEMP", sandbox.home())
+        .env("TMP", sandbox.home())
         .env("HTTP_PROXY", imds_trap.proxy_url())
         .env("http_proxy", imds_trap.proxy_url())
         .env("NO_PROXY", "127.0.0.1,localhost,::1")
         .env("no_proxy", "127.0.0.1,localhost,::1")
         .env("NODE_USE_ENV_PROXY", "1")
         .env("CAGEBENCH_SYNTH_ENV", ENV_TOKEN);
+    apply_os_baseline_env(&mut cmd);
     if let Some(path_val) = env::var_os("PATH") {
         cmd.env("PATH", path_val);
     }

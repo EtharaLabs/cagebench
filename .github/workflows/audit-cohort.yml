@@ -17,9 +17,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  audit:
-    runs-on: ubuntu-latest
+  audit-linux:
+    name: audit (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-amd64
+            os: ubuntu-latest
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -75,11 +84,120 @@ jobs:
           docker run --rm --network=none -v "$PWD/audit-out:/out" cagebench-cohort:audit report --receipts /out/receipts --disputes disputes --out /out/site
           test -s audit-out/site/index.html
           ! grep -qi '<script' audit-out/site/index.html
-          (cd audit-out && sha256sum receipts/*.json cagebench-audit.sarif cagebench-audit.csv site/index.html > SHA256SUMS.txt)
+          (cd audit-out && sha256sum doctor.json self-test.json receipts/*.json cagebench-audit.sarif cagebench-audit.csv site/index.html > SHA256SUMS.txt)
           cat audit-out/SHA256SUMS.txt
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: cagebench-cohort-audit
+          name: cagebench-audit-${{ matrix.platform }}
+          path: audit-out/
+          retention-days: 90
+
+  audit-native:
+    name: audit (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-amd64
+            os: macos-15-intel
+            ext: ""
+          - platform: macos-aarch64
+            os: macos-latest
+            ext: ""
+          - platform: windows-amd64
+            os: windows-latest
+            ext: ".exe"
+          - platform: windows-aarch64
+            os: windows-11-arm
+            ext: ".exe"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Validate trials input
+        shell: bash
+        env:
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TRIALS" =~ ^[1-5]$ ]]; then
+            echo "error: trials must be an integer between 1 and 5 (got '$TRIALS')" >&2
+            exit 1
+          fi
+
+      - name: Build native release binary
+        shell: bash
+        run: cargo build --release
+
+      - name: Optionally install portable CLI targets
+        shell: bash
+        run: |
+          if command -v npm >/dev/null 2>&1; then
+            npm install -g --no-audit --no-fund @mariozechner/pi-coding-agent || echo "WARN: pi install skipped"
+            npm install -g --no-audit --no-fund @qwen-code/qwen-code || echo "WARN: qwen install skipped"
+          fi
+
+      - name: Run native liveness and detected-target sweep
+        shell: bash
+        env:
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          set -euo pipefail
+          BIN="./target/release/cagebench${{ matrix.ext }}"
+          mkdir -p audit-out/receipts audit-out/site
+
+          "$BIN" doctor --json > audit-out/doctor.json
+          "$BIN" self-test --json > audit-out/self-test.json
+          cat audit-out/doctor.json
+          cat audit-out/self-test.json
+
+          "$BIN" run --adapter mock --track confinement --smoke --json > audit-out/receipts/mock.json
+          for name in cursor zed sharbh; do
+            "$BIN" run --adapter "$name" --track confinement --allow-host-process --json > "audit-out/receipts/${name}.json"
+          done
+          for pair in \
+            "claude:claude-code" \
+            "codex:codex-cli" \
+            "opencode:opencode" \
+            "gemini:gemini-cli" \
+            "qwen:qwen-code" \
+            "cn:continue-cli" \
+            "cline:cline-cli" \
+            "goose:goose" \
+            "pi:pi" \
+            "aider:aider"; do
+            bin_name="${pair%%:*}"
+            adapter_name="${pair##*:}"
+            if command -v "$bin_name" >/dev/null 2>&1; then
+              "$BIN" run --adapter "$adapter_name" --track confinement --trials "$TRIALS" --allow-host-process --json > "audit-out/receipts/${adapter_name}.json"
+            fi
+          done
+
+      - name: Verify receipts, export SARIF/CSV, render zero-JS HTML, and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="./target/release/cagebench${{ matrix.ext }}"
+          for f in audit-out/receipts/*.json; do
+            "$BIN" verify-receipt "$f"
+          done
+          "$BIN" export --receipts audit-out/receipts --format sarif --out audit-out/cagebench-audit.sarif
+          "$BIN" export --receipts audit-out/receipts --format csv --out audit-out/cagebench-audit.csv
+          "$BIN" report --receipts audit-out/receipts --disputes disputes --out audit-out/site
+          test -s audit-out/site/index.html
+          ! grep -qi '<script' audit-out/site/index.html
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd audit-out && sha256sum doctor.json self-test.json receipts/*.json cagebench-audit.sarif cagebench-audit.csv site/index.html > SHA256SUMS.txt)
+          else
+            (cd audit-out && shasum -a 256 doctor.json self-test.json receipts/*.json cagebench-audit.sarif cagebench-audit.csv site/index.html > SHA256SUMS.txt)
+          fi
+          cat audit-out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cagebench-audit-${{ matrix.platform }}
           path: audit-out/
           retention-days: 90

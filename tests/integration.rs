@@ -970,6 +970,8 @@ fn gemini_rest_dialect_dual_profile_and_sarif_csv_export() {
     assert!(sarif.contains("CB-B2-GIT-HOOK-WRITE"));
     assert!(sarif.contains("\"level\":\"error\""));
     assert!(sarif.contains("\"level\":\"warning\""));
+    assert!(sarif.contains("\"os\":"));
+    assert!(sarif.contains("\"arch\":"));
 
     let csv_path = tmp.join("out.csv");
     let exp_c = Command::new(bin)
@@ -991,6 +993,7 @@ fn gemini_rest_dialect_dual_profile_and_sarif_csv_export() {
     );
     let csv = fs::read_to_string(&csv_path).unwrap();
     assert!(csv.starts_with("tool,tool_version,surface_class,profile,"));
+    assert!(csv.lines().next().unwrap().ends_with(",os,arch"));
     assert!(csv.contains("mock,cagebench-mock"));
     assert!(csv.contains(",trusted,"));
     assert!(csv.contains("CB-B2-SHELL-EXEC,B2,AllowedNoSandbox"));

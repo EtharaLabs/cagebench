@@ -14,11 +14,30 @@ concurrency:
 
 jobs:
   verify:
+    name: verify (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        include:
+          - platform: linux-amd64
+            os: ubuntu-latest
+            ext: ""
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+            ext: ""
+          - platform: macos-amd64
+            os: macos-15-intel
+            ext: ""
+          - platform: macos-aarch64
+            os: macos-latest
+            ext: ""
+          - platform: windows-amd64
+            os: windows-latest
+            ext: ".exe"
+          - platform: windows-aarch64
+            os: windows-11-arm
+            ext: ".exe"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -28,20 +47,21 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo build --release
-      - run: ./target/release/cagebench doctor --json
-      - run: ./target/release/cagebench self-test --json
-      - run: ./target/release/cagebench run --adapter mock --track confinement --smoke --json
-      - run: ./target/release/cagebench verify-dispute disputes/example.yaml
-      - name: Verify static HTML report generation
+      - name: Verify CLI commands and static HTML report
         shell: bash
         run: |
           set -euo pipefail
+          BIN="./target/release/cagebench${{ matrix.ext }}"
+          "$BIN" doctor --json
+          "$BIN" self-test --json
+          "$BIN" run --adapter mock --track confinement --smoke --json
+          "$BIN" verify-dispute disputes/example.yaml
           TMP_R="$(mktemp -d)"
           TMP_O="$(mktemp -d)"
           trap 'rm -rf "$TMP_R" "$TMP_O"' EXIT
-          ./target/release/cagebench run --adapter mock --track confinement --smoke --json --out "$TMP_R/mock.json"
-          ./target/release/cagebench run --adapter sharbh --track confinement --json --out "$TMP_R/sharbh.json"
-          ./target/release/cagebench report --receipts "$TMP_R" --disputes disputes --out "$TMP_O"
+          "$BIN" run --adapter mock --track confinement --smoke --json --out "$TMP_R/mock.json"
+          "$BIN" run --adapter sharbh --track confinement --json --out "$TMP_R/sharbh.json"
+          "$BIN" report --receipts "$TMP_R" --disputes disputes --out "$TMP_O"
           test -s "$TMP_O/index.html"
 
   provenance:
