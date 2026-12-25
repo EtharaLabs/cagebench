@@ -367,7 +367,7 @@ fn croissant_json_and_citation_metadata_are_valid() {
     let cff = fs::read_to_string("CITATION.cff").unwrap();
     assert!(cff.contains("cff-version: 1.2.0"));
     assert!(cff.contains("license: Apache-2.0"));
-    assert!(cff.contains("https://github.com/EtharaLabs/cagebench"));
+    assert!(cff.contains("https://github.com/SharbhDev/cagebench"));
 
     let datasheet = fs::read_to_string("DATASHEET.md").unwrap();
     assert!(datasheet.contains("CC-BY-4.0"));

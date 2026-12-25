@@ -1,6 +1,6 @@
 # Conflict-of-Interest Disclosure
 
-`cagebench` was authored by Sarvex Jatasra (`sarvex@sharbh.dev`) and Nabhilax Jatasra (`nabhilax@sharbh.dev`), Sharbh Labs, and is hosted at `https://github.com/EtharaLabs/cagebench`.
+`cagebench` was authored by Sarvex Jatasra (`sarvex@sharbh.dev`) and Nabhilax Jatasra (`nabhilax@sharbh.dev`), Sharbh Labs, and is hosted at `https://github.com/SharbhDev/cagebench`.
 
 To protect evaluation neutrality:
 

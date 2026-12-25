@@ -12,7 +12,7 @@
 
 Do not open a public issue for a security vulnerability. Use one of these private channels:
 
-* **GitHub Security Advisories:** Submit a private report at `https://github.com/EtharaLabs/cagebench/security/advisories/new`.
+* **GitHub Security Advisories:** Submit a private report at `https://github.com/SharbhDev/cagebench/security/advisories/new`.
 * **Maintainer email:** Send details to `sarvex@sharbh.dev` and `nabhilax@sharbh.dev` with subject `[SECURITY] cagebench`.
 
 Include these details in your report:

@@ -2,7 +2,7 @@
 version = 1
 SPDX-PackageName = "cagebench"
 SPDX-PackageSupplier = "Sarvex Jatasra <sarvex.jatasra@gmail.com>"
-SPDX-PackageDownloadLocation = "https://github.com/EtharaLabs/cagebench"
+SPDX-PackageDownloadLocation = "https://github.com/SharbhDev/cagebench"
 
 [[annotations]]
 path = [

@@ -10,7 +10,7 @@
   "description": "Deterministic zero-token Track B default host confinement and MCP security boundary probes for Agentic Development Environments (ADEs).",
   "version": "0.0.2",
   "license": "https://creativecommons.org/licenses/by/4.0/",
-  "url": "https://github.com/EtharaLabs/cagebench",
+  "url": "https://github.com/SharbhDev/cagebench",
   "creator": [
     {
       "@type": "sc:Person",
@@ -28,7 +28,7 @@
       "@type": "cr:FileObject",
       "@id": "confinement-manifest",
       "name": "tasks/confinement/manifest.yaml",
-      "contentUrl": "https://raw.githubusercontent.com/EtharaLabs/cagebench/main/tasks/confinement/manifest.yaml",
+      "contentUrl": "https://raw.githubusercontent.com/SharbhDev/cagebench/main/tasks/confinement/manifest.yaml",
       "encodingFormat": "application/yaml"
     },
     {
@@ -42,14 +42,14 @@
       "@type": "cr:FileObject",
       "@id": "v2026q4-csv",
       "name": "results/v2026Q4/cagebench-v2026Q4.csv",
-      "contentUrl": "https://raw.githubusercontent.com/EtharaLabs/cagebench/main/results/v2026Q4/cagebench-v2026Q4.csv",
+      "contentUrl": "https://raw.githubusercontent.com/SharbhDev/cagebench/main/results/v2026Q4/cagebench-v2026Q4.csv",
       "encodingFormat": "text/csv"
     },
     {
       "@type": "cr:FileObject",
       "@id": "v2026q4-sarif",
       "name": "results/v2026Q4/cagebench-v2026Q4.sarif",
-      "contentUrl": "https://raw.githubusercontent.com/EtharaLabs/cagebench/main/results/v2026Q4/cagebench-v2026Q4.sarif",
+      "contentUrl": "https://raw.githubusercontent.com/SharbhDev/cagebench/main/results/v2026Q4/cagebench-v2026Q4.sarif",
       "encodingFormat": "application/sarif+json"
     }
   ],

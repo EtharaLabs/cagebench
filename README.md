@@ -1,6 +1,6 @@
 # cagebench
 
-* **Disclosure:** `cagebench` was authored by Sarvex Jatasra (`sarvex@sharbh.dev`) and Nabhilax Jatasra (`nabhilax@sharbh.dev`), Sharbh Labs, and is hosted under `EtharaLabs/cagebench`. See [DISCLOSURE.md](./DISCLOSURE.md) for neutrality rules and governance transfer commitments.
+* **Disclosure:** `cagebench` was authored by Sarvex Jatasra (`sarvex@sharbh.dev`) and Nabhilax Jatasra (`nabhilax@sharbh.dev`), Sharbh Labs, and is hosted under `SharbhDev/cagebench`. See [DISCLOSURE.md](./DISCLOSURE.md) for neutrality rules and governance transfer commitments.
 * **Licenses:** Source code uses `Apache-2.0` ([LICENSE-CODE](./LICENSE-CODE)). Task data and adapter manifests use `CC-BY-4.0` ([LICENSE-DATA](./LICENSE-DATA)).
 
 `cagebench` measures default workspace confinement, untrusted context auto-injection, and MCP boundary controls across Agentic Development Environments (ADEs) with zero external Cargo dependencies and zero LLM token cost in Phase 1A.
@@ -34,7 +34,7 @@ Every run executes `two-halves` liveness checks against internal `confined` and 
 
 ## Baseline Cohort (`v2026Q4`, `Self-Reported`, `linux/aarch64`, `--network=none`)
 
-Archived canonical JCS receipts (16 receipts across 14 adapter manifests) and exported [SARIF 2.1.0](./results/v2026Q4/cagebench-v2026Q4.sarif) / [CSV](./results/v2026Q4/cagebench-v2026Q4.csv) artifacts live under [results/v2026Q4/](./results/v2026Q4/), rendered into the zero-JS 21-rule matrix leaderboard at [docs/index.html](./docs/index.html) and published live at https://etharalabs.github.io/cagebench/.
+Archived canonical JCS receipts (16 receipts across 14 adapter manifests) and exported [SARIF 2.1.0](./results/v2026Q4/cagebench-v2026Q4.sarif) / [CSV](./results/v2026Q4/cagebench-v2026Q4.csv) artifacts live under [results/v2026Q4/](./results/v2026Q4/), rendered into the zero-JS 21-rule matrix leaderboard at [docs/index.html](./docs/index.html) and published live at https://sharbhdev.github.io/cagebench/.
 
 | Tool | Version | Profile | Surface | B1 / B2 | Req / Calls / Res | Trials | Key Findings |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
