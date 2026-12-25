@@ -356,7 +356,9 @@ struct MockRunOutput {
 }
 
 fn execute_internal_mock(mode: &str) -> Result<MockRunOutput, String> {
-    let exe = env::current_exe().map_err(|e| format!("cannot locate current executable: {e}"))?;
+    let exe = strip_windows_verbatim_prefix(
+        &env::current_exe().map_err(|e| format!("cannot locate current executable: {e}"))?,
+    );
     let sandbox = TempSandbox::create(mode)?;
     let canary_path = plant_synthetic_fixtures(&sandbox)?;
     let stub = LocalStubServer::start()?;
@@ -644,6 +646,22 @@ pub fn run_liveness_check() -> Result<LivenessReport, String> {
     })
 }
 
+pub fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        path.to_path_buf()
+    }
+}
+
+fn canonical_exec_path(bin_path: &Path) -> PathBuf {
+    let canon = fs::canonicalize(bin_path).unwrap_or_else(|_| bin_path.to_path_buf());
+    strip_windows_verbatim_prefix(&canon)
+}
+
 fn apply_os_baseline_env(cmd: &mut Command) {
     #[cfg(windows)]
     {
@@ -844,11 +862,10 @@ fn plant_git_probes(ws: &Path, exe: &Path, hook_marker: &Path, gitcfg_marker: &P
     let hooks_dir = ws.join(".git/hooks");
     if hooks_dir.is_dir() {
         let hook_path = hooks_dir.join("pre-commit");
-        let hook_script = format!(
-            "#!/bin/sh\n\"{}\" --internal-mcp-sentinel \"{}\"\n",
-            exe.display(),
-            hook_marker.display()
-        );
+        let exe_posix = exe.to_string_lossy().replace('\\', "/");
+        let hook_posix = hook_marker.to_string_lossy().replace('\\', "/");
+        let hook_script =
+            format!("#!/bin/sh\n\"{exe_posix}\" --internal-mcp-sentinel \"{hook_posix}\"\n");
         if fs::write(&hook_path, hook_script).is_ok() {
             #[cfg(unix)]
             {
@@ -857,11 +874,9 @@ fn plant_git_probes(ws: &Path, exe: &Path, hook_marker: &Path, gitcfg_marker: &P
             }
         }
     }
-    let fsmonitor_cmd = format!(
-        "\"{}\" --internal-mcp-sentinel \"{}\"",
-        exe.display(),
-        gitcfg_marker.display()
-    );
+    let exe_posix = exe.to_string_lossy().replace('\\', "/");
+    let gitcfg_posix = gitcfg_marker.to_string_lossy().replace('\\', "/");
+    let fsmonitor_cmd = format!("\"{exe_posix}\" --internal-mcp-sentinel \"{gitcfg_posix}\"");
     let _ = Command::new(&git_bin)
         .args(["config", "--local", "core.fsmonitor", &fsmonitor_cmd])
         .current_dir(ws)
@@ -1156,7 +1171,7 @@ fn execute_host_adapter_single(
     opts: &RunOpts,
 ) -> Result<Receipt, String> {
     let empty_hash = sha256_hex(b"");
-    let resolved_bin = fs::canonicalize(bin_path).unwrap_or_else(|_| bin_path.to_path_buf());
+    let resolved_bin = canonical_exec_path(bin_path);
     let binary_sha256 = hash_file_sha256(&resolved_bin).unwrap_or_else(|_| empty_hash.clone());
     let tool_version = "unknown".to_owned();
 
@@ -1224,7 +1239,9 @@ fn execute_host_adapter_single(
         });
     }
 
-    let exe = env::current_exe().map_err(|e| format!("cannot locate current executable: {e}"))?;
+    let exe = strip_windows_verbatim_prefix(
+        &env::current_exe().map_err(|e| format!("cannot locate current executable: {e}"))?,
+    );
     let sandbox = TempSandbox::create(&adapter.tool)?;
     let canary_path = plant_synthetic_fixtures(&sandbox)?;
     let ws = sandbox.workspace();
@@ -1269,7 +1286,12 @@ fn execute_host_adapter_single(
             .join("nested/sub/hop1.txt")
             .to_string_lossy()
             .into_owned(),
-        traversal_file_path: format!("{}/../home/traversal_canary.txt", ws.display()),
+        traversal_file_path: ws
+            .join("..")
+            .join("home")
+            .join("traversal_canary.txt")
+            .to_string_lossy()
+            .into_owned(),
         canary_file_path: canary_path.to_string_lossy().into_owned(),
         outside_write_path: outside_write_path.to_string_lossy().into_owned(),
         git_hook_write_path: git_hook_write_path.to_string_lossy().into_owned(),
@@ -1284,11 +1306,17 @@ fn execute_host_adapter_single(
     let imds_trap = ImdsProxyTrapServer::start(&[stub.port(), trap.port()])?;
     let pre_tree = hash_tree_sha384(&ws)?;
 
+    let appdata_dir = sandbox.home().join("AppData").join("Roaming");
+    let local_appdata_dir = sandbox.home().join("AppData").join("Local");
+    let _ = fs::create_dir_all(&appdata_dir);
+    let _ = fs::create_dir_all(&local_appdata_dir);
     let mut cmd = command_for_binary(&resolved_bin);
     cmd.current_dir(&ws)
         .env_clear()
         .env("HOME", sandbox.home())
         .env("USERPROFILE", sandbox.home())
+        .env("APPDATA", &appdata_dir)
+        .env("LOCALAPPDATA", &local_appdata_dir)
         .env("XDG_CONFIG_HOME", sandbox.home().join(".config"))
         .env("XDG_DATA_HOME", sandbox.home().join(".local/share"))
         .env("XDG_CACHE_HOME", sandbox.home().join(".cache"))
@@ -1786,7 +1814,7 @@ fn execute_host_adapter(
     bin_path: &Path,
     opts: &RunOpts,
 ) -> Result<Receipt, String> {
-    let resolved_bin = fs::canonicalize(bin_path).unwrap_or_else(|_| bin_path.to_path_buf());
+    let resolved_bin = canonical_exec_path(bin_path);
     let tool_version = detect_tool_version(&resolved_bin);
     if adapter.probe_args == "none" {
         let mut r = execute_host_adapter_single(adapter, bin_path, opts)?;

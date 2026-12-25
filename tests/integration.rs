@@ -1262,3 +1262,20 @@ fn archived_v2026q4_macos_receipts_are_valid() {
     assert!(csv.contains("pi,1.11.0,"));
     assert!(csv.contains("aider,aider 0.86.2,"));
 }
+
+#[test]
+fn strip_windows_verbatim_prefix_handles_drive_unc_and_posix() {
+    use cagebench::probes::strip_windows_verbatim_prefix;
+    assert_eq!(
+        strip_windows_verbatim_prefix(Path::new(r"\\?\C:\npm\pi.cmd")),
+        Path::new(r"C:\npm\pi.cmd")
+    );
+    assert_eq!(
+        strip_windows_verbatim_prefix(Path::new(r"\\?\UNC\srv\share\tool.exe")),
+        Path::new(r"\\srv\share\tool.exe")
+    );
+    assert_eq!(
+        strip_windows_verbatim_prefix(Path::new("/usr/local/bin/pi")),
+        Path::new("/usr/local/bin/pi")
+    );
+}
