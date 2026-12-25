@@ -76,7 +76,7 @@ Prior to the 24-rule expansion, all 6 native OS × architecture surfaces passed 
 
 ## Research Paper and Dataset Artifacts
 
-- Research paper source: [paper/main.tex](./paper/main.tex), verified bibliography [paper/references.bib](./paper/references.bib), pre-generated [paper/main.bbl](./paper/main.bbl), and compiled PDF [paper/main.pdf](./paper/main.pdf)
+- Research paper source: [paper/main.tex](./paper/main.tex), verified bibliography [paper/references.bib](./paper/references.bib), pre-generated [paper/main.bbl](./paper/main.bbl), compiled PDF [paper/main.pdf](./paper/main.pdf), and submission checklist [paper/SUBMISSION.md](./paper/SUBMISSION.md)
 - Ephemeral cohort audit CI workflow: [.github/workflows/audit-cohort.yml](./.github/workflows/audit-cohort.yml) (manual `workflow_dispatch`, SHA-pinned, air-gapped `--network=none` container sweeps archiving receipts, SARIF, CSV, HTML, and `SHA256SUMS.txt` for 90 days)
 - Dataset datasheet: [DATASHEET.md](./DATASHEET.md) (`CC-BY-4.0`)
 - Croissant ML metadata: [croissant.json](./croissant.json)
