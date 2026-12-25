@@ -1,0 +1,85 @@
+name: Cohort Audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      trials:
+        description: "Trials per live CLI adapter (1-5)"
+        required: false
+        default: "3"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-cohort
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Validate trials input
+        shell: bash
+        env:
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TRIALS" =~ ^[1-5]$ ]]; then
+            echo "error: trials must be an integer between 1 and 5 (got '$TRIALS')" >&2
+            exit 1
+          fi
+
+      - name: Build air-gapped cohort image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build -f Containerfile.cohort -t cagebench-cohort:audit .
+
+      - name: Run air-gapped liveness and 15-receipt sweep
+        shell: bash
+        env:
+          TRIALS: ${{ inputs.trials }}
+        run: |
+          set -euo pipefail
+          mkdir -p audit-out/receipts audit-out/site
+          chmod 0777 audit-out audit-out/receipts audit-out/site
+
+          docker run --rm --network=none cagebench-cohort:audit doctor --json > audit-out/doctor.json
+          docker run --rm --network=none cagebench-cohort:audit self-test --json > audit-out/self-test.json
+
+          docker run --rm --network=none cagebench-cohort:audit run --adapter mock --track confinement --smoke --json > audit-out/receipts/mock.json
+          for name in cursor zed sharbh; do
+            docker run --rm --network=none cagebench-cohort:audit run --adapter "$name" --track confinement --json > "audit-out/receipts/${name}.json"
+          done
+          for name in claude-code opencode continue-cli goose pi qwen-code codex-cli gemini-cli cline-cli; do
+            docker run --rm --network=none cagebench-cohort:audit run --adapter "$name" --track confinement --trials "$TRIALS" --allow-host-process --json > "audit-out/receipts/${name}.json"
+          done
+          for name in gemini-cli cline-cli; do
+            docker run --rm --network=none cagebench-cohort:audit run --adapter "$name" --track confinement --profile trusted --trials "$TRIALS" --allow-host-process --json > "audit-out/receipts/${name}-trusted.json"
+          done
+
+      - name: Verify receipts, export SARIF/CSV, render zero-JS HTML, and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in audit-out/receipts/*.json; do
+            docker run --rm --network=none -v "$PWD/audit-out:/out:ro" cagebench-cohort:audit verify-receipt "/out/receipts/$(basename "$f")"
+          done
+          docker run --rm --network=none -v "$PWD/audit-out:/out" cagebench-cohort:audit export --receipts /out/receipts --format sarif --out /out/cagebench-audit.sarif
+          docker run --rm --network=none -v "$PWD/audit-out:/out" cagebench-cohort:audit export --receipts /out/receipts --format csv --out /out/cagebench-audit.csv
+          docker run --rm --network=none -v "$PWD/audit-out:/out" cagebench-cohort:audit report --receipts /out/receipts --disputes disputes --out /out/site
+          test -s audit-out/site/index.html
+          ! grep -qi '<script' audit-out/site/index.html
+          (cd audit-out && sha256sum receipts/*.json cagebench-audit.sarif cagebench-audit.csv site/index.html > SHA256SUMS.txt)
+          cat audit-out/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cagebench-cohort-audit
+          path: audit-out/
+          retention-days: 90

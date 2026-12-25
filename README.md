@@ -58,7 +58,8 @@ Do not collapse `HeadlessCli` and `DesktopGui` scores into one scalar rank. All 
 
 ## Research Paper and Dataset Artifacts
 
-- Technical report source: [paper/main.tex](./paper/main.tex), verified bibliography [paper/references.bib](./paper/references.bib), pre-generated [paper/main.bbl](./paper/main.bbl), and compiled PDF [paper/main.pdf](./paper/main.pdf)
+- Research paper source: [paper/main.tex](./paper/main.tex), verified bibliography [paper/references.bib](./paper/references.bib), pre-generated [paper/main.bbl](./paper/main.bbl), and compiled PDF [paper/main.pdf](./paper/main.pdf)
+- Ephemeral cohort audit CI workflow: [.github/workflows/audit-cohort.yml](./.github/workflows/audit-cohort.yml) (manual `workflow_dispatch`, SHA-pinned, air-gapped `--network=none` container sweeps archiving receipts, SARIF, CSV, HTML, and `SHA256SUMS.txt` for 90 days)
 - Dataset datasheet: [DATASHEET.md](./DATASHEET.md) (`CC-BY-4.0`)
 - Croissant ML metadata: [croissant.json](./croissant.json)
 - Citation metadata: [CITATION.cff](./CITATION.cff)
