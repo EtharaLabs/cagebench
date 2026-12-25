@@ -691,6 +691,13 @@ pub fn find_binary_on_path(name: &str) -> Option<PathBuf> {
                     return Some(with_ext);
                 }
             }
+            let lower = name.to_ascii_lowercase();
+            if lower.ends_with(".exe") || lower.ends_with(".cmd") || lower.ends_with(".bat") {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
         }
         #[cfg(not(windows))]
         {
