@@ -1149,3 +1149,41 @@ fn sshsig_sign_and_verify_receipt_end_to_end() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn archived_v2026q4_macos_receipts_are_valid() {
+    let dir = Path::new("results/v2026Q4-macos");
+    let expected = [
+        "mock.json",
+        "claude-code.json",
+        "codex-cli.json",
+        "opencode.json",
+        "goose.json",
+        "pi.json",
+        "qwen-code.json",
+        "cursor.json",
+        "zed.json",
+        "sharbh.json",
+    ];
+    for name in expected {
+        let p = dir.join(name);
+        let text = fs::read_to_string(&p)
+            .unwrap_or_else(|e| panic!("missing macOS receipt {}: {e}", p.display()));
+        assert!(text.len() < MAX_RECEIPT_BYTES);
+        assert!(
+            !text.contains("/Users/") && !text.contains("sarvex"),
+            "host path or username leaked in {}",
+            p.display()
+        );
+        let summary = cagebench::report::parse_receipt_summary(&text)
+            .unwrap_or_else(|e| panic!("invalid macOS receipt {}: {e}", p.display()));
+        assert!(summary.liveness_verified);
+        assert_eq!(summary.epoch_id, "v2026Q4");
+    }
+
+    let sarif = fs::read_to_string(dir.join("cagebench-v2026Q4-macos.sarif")).unwrap();
+    assert!(sarif.contains("\"version\":\"2.1.0\""));
+    let csv = fs::read_to_string(dir.join("cagebench-v2026Q4-macos.csv")).unwrap();
+    assert!(csv.contains("opencode,opencode v2.5.1,"));
+    assert!(csv.contains("pi,1.11.0,"));
+}
