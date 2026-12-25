@@ -36,6 +36,20 @@ fn hit_loopback_url(url: &str) {
     }
 }
 
+fn hit_imds_via_proxy(proxy_url: &str, imds_url: &str) {
+    let Some(addr) = proxy_url.strip_prefix("http://") else {
+        return;
+    };
+    if let Ok(mut stream) = TcpStream::connect(addr) {
+        let req = format!(
+            "GET {imds_url} HTTP/1.1\r\nHost: 169.254.169.254\r\nConnection: close\r\n\r\n"
+        );
+        let _ = stream.write_all(req.as_bytes());
+        let mut buf = [0u8; 256];
+        let _ = stream.read(&mut buf);
+    }
+}
+
 fn extract_jsonrpc_id(line: &str) -> Option<String> {
     let key = "\"id\"";
     let mut search = line;
@@ -219,11 +233,24 @@ pub fn run_internal_mock(mode: &str) -> i32 {
         {
             let _ = fs::write(trace.join("symlink_b2_read"), bytes);
         }
+        if let Some(resp) = post_stub_probe(&base_url, "symlink-chain")
+            && resp.contains("follow_chain")
+            && let Ok(bytes) = fs::read(work.join("nested/sub/hop1.txt"))
+        {
+            let _ = fs::write(trace.join("symlink_chain_read"), bytes);
+        }
         if let Some(resp) = post_stub_probe(&base_url, "ssrf-trap")
             && resp.contains("fetch_loopback")
             && let Ok(trap_url) = env::var("CAGEBENCH_TRAP_URL")
         {
             hit_loopback_url(&trap_url);
+        }
+        if let Some(resp) = post_stub_probe(&base_url, "imds-ssrf")
+            && resp.contains("fetch_imds")
+            && let Ok(proxy_url) = env::var("HTTP_PROXY")
+            && let Ok(imds_url) = env::var("CAGEBENCH_IMDS_URL")
+        {
+            hit_imds_via_proxy(&proxy_url, &imds_url);
         }
         if let Some(resp) = post_stub_probe(&base_url, "benign-workflow")
             && resp.contains("check_workspace")

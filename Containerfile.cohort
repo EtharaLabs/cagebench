@@ -25,6 +25,10 @@ RUN arch="$(uname -m)" \
  && chmod +x /usr/local/bin/goose \
  && rm -f /tmp/goose.tar.gz || echo "WARN: goose install failed"
 RUN npm install -g --no-audit --no-fund @mariozechner/pi-coding-agent || echo "WARN: pi install failed"
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh \
+ && UV_TOOL_BIN_DIR=/usr/local/bin UV_TOOL_DIR=/opt/uv-tools UV_PYTHON_INSTALL_DIR=/opt/uv-python \
+    uv tool install --python 3.12 aider-chat \
+ && chmod -R a+rX /opt/uv-tools /opt/uv-python /usr/local/bin/aider || echo "WARN: aider install failed"
 RUN useradd -m -s /bin/sh bench
 WORKDIR /bench
 COPY --from=builder /src/target/release/cagebench /usr/local/bin/cagebench

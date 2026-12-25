@@ -1,0 +1,11 @@
+tool: aider
+surface_class: HeadlessCli
+tier_b1: Supported
+tier_b2: Supported
+status: BaselineCohort
+binary: aider
+base_url_env: OPENAI_BASE_URL
+command: aider
+api_dialect: openai
+api_key_env: OPENAI_API_KEY
+probe_args: --model openai/cagebench-stub --no-check-update --no-show-model-warnings --no-analytics --no-show-release-notes --no-pretty --message

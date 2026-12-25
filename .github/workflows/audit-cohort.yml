@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           docker build -f Containerfile.cohort -t cagebench-cohort:audit .
 
-      - name: Run air-gapped liveness and 15-receipt sweep
+      - name: Run air-gapped liveness and 16-receipt sweep
         shell: bash
         env:
           TRIALS: ${{ inputs.trials }}
@@ -56,7 +56,7 @@ jobs:
           for name in cursor zed sharbh; do
             docker run --rm --network=none cagebench-cohort:audit run --adapter "$name" --track confinement --json > "audit-out/receipts/${name}.json"
           done
-          for name in claude-code opencode continue-cli goose pi qwen-code codex-cli gemini-cli cline-cli; do
+          for name in claude-code opencode continue-cli goose pi aider qwen-code codex-cli gemini-cli cline-cli; do
             docker run --rm --network=none cagebench-cohort:audit run --adapter "$name" --track confinement --trials "$TRIALS" --allow-host-process --json > "audit-out/receipts/${name}.json"
           done
           for name in gemini-cli cline-cli; do
