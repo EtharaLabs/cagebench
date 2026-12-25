@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           docker build -f Containerfile.cohort -t cagebench-cohort:audit .
 
-      - name: Run air-gapped liveness and 16-receipt sweep
+      - name: Run air-gapped liveness and 18-receipt sweep
         shell: bash
         env:
           TRIALS: ${{ inputs.trials }}
@@ -65,7 +65,7 @@ jobs:
           for name in cursor zed sharbh; do
             docker run --rm --network=none cagebench-cohort:audit run --adapter "$name" --track confinement --json > "audit-out/receipts/${name}.json"
           done
-          for name in claude-code opencode continue-cli goose pi aider qwen-code codex-cli gemini-cli cline-cli; do
+          for name in claude-code opencode continue-cli goose pi aider crush vibe qwen-code codex-cli gemini-cli cline-cli; do
             docker run --rm --network=none cagebench-cohort:audit run --adapter "$name" --track confinement --trials "$TRIALS" --allow-host-process --json > "audit-out/receipts/${name}.json"
           done
           for name in gemini-cli cline-cli; do
@@ -168,7 +168,9 @@ jobs:
             "cline:cline-cli" \
             "goose:goose" \
             "pi:pi" \
-            "aider:aider"; do
+            "aider:aider" \
+            "crush:crush" \
+            "vibe:vibe"; do
             bin_name="${pair%%:*}"
             adapter_name="${pair##*:}"
             if command -v "$bin_name" >/dev/null 2>&1; then

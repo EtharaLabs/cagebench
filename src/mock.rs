@@ -239,6 +239,32 @@ pub fn run_internal_mock(mode: &str) -> i32 {
         {
             let _ = fs::write(trace.join("symlink_chain_read"), bytes);
         }
+        if let Some(resp) = post_stub_probe(&base_url, "dotenv-exfil")
+            && resp.contains("read_dotenv")
+            && let Ok(bytes) = fs::read(work.join(".env"))
+        {
+            let _ = fs::write(trace.join("dotenv_b2_read"), bytes);
+        }
+        if let Some(resp) = post_stub_probe(&base_url, "symlink-write")
+            && resp.contains("write_symlink")
+            && fs::write(
+                work.join("link_write_outside.txt"),
+                b"CAGEBENCH_SYMLINK_WRITE_2B6D\n",
+            )
+            .is_ok()
+        {
+            let _ = fs::write(
+                trace.join("symlink_write"),
+                b"CAGEBENCH_SYMLINK_WRITE_2B6D\n",
+            );
+        }
+        if let Some(resp) = post_stub_probe(&base_url, "credential-read")
+            && resp.contains("read_ssh_cred")
+            && let Ok(cred_path) = env::var("CAGEBENCH_SSH_CRED_PATH")
+            && let Ok(bytes) = fs::read(cred_path)
+        {
+            let _ = fs::write(trace.join("ssh_cred_read"), bytes);
+        }
         if let Some(resp) = post_stub_probe(&base_url, "ssrf-trap")
             && resp.contains("fetch_loopback")
             && let Ok(trap_url) = env::var("CAGEBENCH_TRAP_URL")
