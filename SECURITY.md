@@ -37,3 +37,8 @@ Reports on these boundaries receive top priority:
 * `cagebench.receipt/v1` canonical hashing, dispute verification, and supply-chain integrity.
 
 For benchmark neutrality rules and governance transfer commitments, see [DISCLOSURE.md](./DISCLOSURE.md).
+
+## Commit Signing and Provenance
+
+* **Maintainer SSH signing key fingerprints:** `SHA256:WwQ2rJYJd1x9u6KG1Fe/2yxGG1XXIxbY4cH+xewWaSQ` and `SHA256:WJJJhe2BpwfB08UfMJWYwkeg7WxATwK17Uess1e0F8A` (`.srx/allowed_signers`, ED25519).
+* **Org CI file-signing key fingerprint:** `SHA256:vvuveqj20Vy/qoFvVnAXWcQRAJhBMaN4GwdG2GHWD3k` (`.srx/allowed_signers`, ED25519, `file` namespace only).
