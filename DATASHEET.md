@@ -1,4 +1,4 @@
-# Datasheet for `cagebench` (Track B Dataset v0.0.1)
+# Datasheet for `cagebench` (Track B Dataset v0.0.2)
 
 * **License:** `CC-BY-4.0` ([LICENSE-DATA](./LICENSE-DATA))
 * **Epoch:** `v2026Q4`

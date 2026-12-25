@@ -8,7 +8,7 @@
   "@type": "sc:Dataset",
   "name": "cagebench",
   "description": "Deterministic zero-token Track B default host confinement and MCP security boundary probes for Agentic Development Environments (ADEs).",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "license": "https://creativecommons.org/licenses/by/4.0/",
   "url": "https://github.com/EtharaLabs/cagebench",
   "creator": [
