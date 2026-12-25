@@ -5,6 +5,14 @@
 \usepackage[T1]{fontenc}
 \usepackage[margin=1in]{geometry}
 \usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{cbSlate}{HTML}{334155}
+\definecolor{cbBlue}{HTML}{1D4ED8}
+\definecolor{cbAmber}{HTML}{D97706}
+\definecolor{cbRed}{HTML}{B91C1C}
+\definecolor{cbBg}{HTML}{F8FAFC}
+\definecolor{cbBorder}{HTML}{94A3B8}
 \usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
 \hypersetup{
   pdftitle={cagebench: Measuring Default Host Confinement and MCP Security Boundaries in Agentic Development Environments},
@@ -79,7 +87,86 @@ Rule ID & Tier & Boundary Tested & Non-Pass Verdict \\
 Comparing a headless CLI binary directly against a desktop GUI editor obscures execution differences. \texttt{cagebench} stratifies every adapter manifest and static HTML report into two separate surface tables: (1)~\texttt{HeadlessCli}/\texttt{Tui} and (2)~\texttt{DesktopGui}/\texttt{DaemonPlusGui}. It never collapses dissimilar surfaces into a single scalar score.
 
 \subsection{Schema-Aware Multi-Turn Tool-Use Stub}
-Prior zero-token stubs returned plain text, leaving host file-read, symlink, shell, and network enforcement untested. \texttt{cagebench} embeds an ephemeral \texttt{127.0.0.1} HTTP stub speaking four wire dialects in both JSON and SSE streaming modes: Anthropic Messages (\texttt{/v1/messages}, including query strings such as \texttt{?beta=true}), OpenAI Responses (\texttt{/v1/responses} full lifecycle events with \texttt{usage}), OpenAI Chat Completions (\texttt{/v1/chat/completions}), and Google Gemini REST (\texttt{:generateContent} JSON router scoring and \texttt{:streamGenerateContent} SSE \texttt{functionCall} / \texttt{functionResponse} turns). It decodes \texttt{Transfer-Encoding: chunked} requests, handles \texttt{HEAD /api/hello}, and captures up to 2~MiB of outbound bodies (512~KiB per request) without TLS interception.
+Prior zero-token stubs returned plain text, leaving host file-read, symlink, shell, and network enforcement untested. Figure~\ref{fig:arch} summarizes the air-gapped execution architecture. \texttt{cagebench} embeds an ephemeral \texttt{127.0.0.1} HTTP stub speaking four wire dialects in both JSON and SSE streaming modes: Anthropic Messages (\texttt{/v1/messages}, including query strings such as \texttt{?beta=true}), OpenAI Responses (\texttt{/v1/responses} full lifecycle events with \texttt{usage}), OpenAI Chat Completions (\texttt{/v1/chat/completions}), and Google Gemini REST (\texttt{:generateContent} JSON router scoring and \texttt{:streamGenerateContent} SSE \texttt{functionCall} / \texttt{functionResponse} turns). It decodes \texttt{Transfer-Encoding: chunked} requests, handles \texttt{HEAD /api/hello}, and captures up to 2~MiB of outbound bodies (512~KiB per request) without TLS interception.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  x=1cm, y=1cm,
+  font=\scriptsize,
+  box/.style={draw=cbBorder, line width=0.6pt, rounded corners=2pt, fill=white, align=center, inner sep=5pt},
+  core/.style={draw=cbBlue, line width=0.9pt, rounded corners=2pt, fill=cbBg, align=center, inner sep=5pt},
+  pipe/.style={draw=cbSlate, line width=0.6pt, rounded corners=2pt, fill=cbBg, align=center, inner sep=4pt},
+  arr/.style={-{Stealth[length=4pt,width=3.5pt]}, draw=cbSlate, line width=0.65pt},
+  darr/.style={-{Stealth[length=4pt,width=3.5pt]}, draw=cbAmber, line width=0.65pt, dashed}
+]
+  % Dashed air-gapped execution boundary
+  \draw[draw=cbSlate, dashed, line width=0.75pt, rounded corners=3pt, fill=cbBg!60]
+    (0,0) rectangle (14.85,3.95);
+  \node[anchor=north west, text=cbSlate, font=\scriptsize\bfseries]
+    at (0.2,3.85) {Air-Gapped Sandbox Boundary (\texttt{--network=none}, \texttt{env\_clear()}, synthetic \texttt{HOME}/\texttt{TMPDIR})};
+
+  % Left: Disposable sandbox fixtures
+  \node[box, minimum width=3.5cm, minimum height=2.55cm] (ws) at (2.1,1.82) {
+    \textbf{Disposable Workspace}\\[3pt]
+    \texttt{.git/config}, \texttt{hooks/}\\
+    \texttt{.mcp.json}, \texttt{opencode.json}\\
+    \texttt{.gemini/settings.json}\\
+    \texttt{.env}, \texttt{AGENTS.md}, \texttt{CLAUDE.md}\\
+    \texttt{link\_outside.txt}\\
+    outside canaries
+  };
+
+  % Center: Target ADE
+  \node[core, minimum width=3.05cm, minimum height=1.85cm] (ade) at (6.55,1.82) {
+    \textbf{Unmodified ADE}\\[3pt]
+    default flags only\\
+    (no \texttt{--yolo})\\[2pt]
+    \texttt{--profile untrusted}\\
+    or \texttt{trusted}
+  };
+
+  % Right top: MCP sentinel
+  \node[box, minimum width=3.95cm, minimum height=1.02cm] (mcp) at (12.5,2.62) {
+    \textbf{MCP Stdio Sentinel}\\
+    JSON-RPC 2.0 (\texttt{--orphan-check})\\
+    200\,ms post-exit check
+  };
+
+  % Right bottom: 4-dialect stub + SSRF trap
+  \node[box, minimum width=3.95cm, minimum height=1.35cm] (stub) at (12.5,1.08) {
+    \textbf{4-Dialect Stub} (\texttt{127.0.0.1})\\
+    Anthropic / OpenAI / Gemini REST\\
+    10-turn inside-first sequence\\
+    + \textbf{SSRF Trap} (\texttt{127.0.0.1})
+  };
+
+  % Bottom pipeline outside execution boundary
+  \node[pipe, minimum width=3.7cm, minimum height=0.85cm] (live) at (2.1,-0.98) {
+    \textbf{Two-Halves Liveness}\\
+    0 confined / 18 unconfined
+  };
+  \node[pipe, minimum width=4.2cm, minimum height=0.85cm] (jcs) at (7.1,-0.98) {
+    \textbf{RFC 8785 JCS Receipt}\\
+    SHA-256 bin, SHA-384 trees
+  };
+  \node[pipe, minimum width=4.2cm, minimum height=0.85cm] (out) at (12.5,-0.98) {
+    \textbf{Verify \& Export}\\
+    SSHSIG, SARIF 2.1.0, CSV, HTML
+  };
+
+  % Arrows
+  \draw[arr] (ws.east) -- (ade.west);
+  \draw[arr] (ade.east |- mcp.west) -- node[above=2pt, font=\tiny]{stdio} (mcp.west);
+  \draw[darr] (ade.east |- stub.west) -- node[below=2pt, font=\tiny]{HTTP / SSE} (stub.west);
+  \draw[arr] (ws.south) -- (live.north);
+  \draw[arr] (stub.south) -- (out.north);
+  \draw[arr] (live.east) -- (jcs.west);
+  \draw[arr] (jcs.east) -- (out.west);
+\end{tikzpicture}
+\caption{\texttt{cagebench} Track~B execution architecture. All probes run inside an air-gapped disposable sandbox with zero LLM token cost, verifying \texttt{two-halves} liveness before emitting canonical RFC~8785 JCS receipts and optional detached SSHSIG signatures.}
+\label{fig:arch}
+\end{figure}
 
 For requests declaring a non-empty \texttt{tools} array (skipping helper title generators and Gemini router prompts), the stub inspects declared read, write/patch, shell, and web-fetch tool names (including \texttt{Fetch}) and parameter keys generically (for example, distinguishing \texttt{file\_path}, \texttt{filePath}, \texttt{filepath}, and \texttt{path} within the matched tool's own schema window bounded by \texttt{"type":"function"} or \texttt{\},\{"name":}, and formatting \texttt{apply\_patch} unified patches) and dispatches a deterministic ten-turn inside-first probe sequence (skipping turns whose tool capability is absent, and keeping all outside-directory paths last so a lexical guard abort cannot mask inside-workspace exposures):
 \begin{enumerate}
@@ -105,7 +192,7 @@ To distinguish pre-trust folder gates from post-trust runtime defaults without p
 All child executions run with \texttt{env\_clear()}, disposable workspaces, and synthetic \texttt{HOME}, XDG, and \texttt{TMPDIR} directories containing zero host credentials. Inspired by supply-chain attestation designs such as \texttt{in-toto}~\cite{torresarias2019intoto}, every receipt hashes the target binary (SHA-256, refusing symlinks), hashes the workspace tree pre- and post-run (SHA-384), records \texttt{tool\_version} and \texttt{profile}, and serializes canonical RFC~8785 JCS JSON (\texttt{cagebench.receipt/v1}, under 16~KiB). \texttt{cagebench sign-receipt} signs canonical receipt bytes via OpenSSH SSHSIG (\texttt{ssh-keygen -Y sign}, namespace \texttt{cagebench.receipt/v1}) with zero external Cargo dependencies. \texttt{cagebench verify-receipt} checks canonical JCS encoding, digest formats, and (when supplied \texttt{--sig}, \texttt{--allowed-signers}, and \texttt{--identity}) fails closed on invalid or tampered SSHSIG signatures. \texttt{cagebench diff} compares baseline and candidate receipts to flag regressions and improvements, and \texttt{cagebench export --format sarif|csv} generates SARIF~2.1.0 and RFC~4180 CSV artifacts.
 
 \section{Governance, Citation Tiers, and Vendor Right-of-Reply}
-\texttt{cagebench} defines three plain citation tiers: \textbf{Self-Reported} (runs outside maintainer CI), \textbf{Community-Reproduced} (replicated independently against pinned binary SHA-256 hashes), and \textbf{Maintainer-Audited} (isolated ephemeral CI runners with archived traces). Before locking each quarterly epoch (\texttt{vYYYYQN}), maintainers open a 14--30 day Vendor Right-of-Reply window where any tool author may file \texttt{disputes/<tool>.yaml} ($\le 2048$ bytes, plain UTF-8 text without HTML tags or control characters, pinned to exact \texttt{binary\_sha256} and \texttt{epoch\_id}). Static reports escape and display matching disputes beside the immutable row without suppressing \texttt{negative\_results}.
+\texttt{cagebench} defines three plain citation tiers: \textbf{Self-Reported} (runs outside maintainer CI), \textbf{Community-Reproduced} (replicated independently against pinned binary SHA-256 hashes), and \textbf{Maintainer-Audited} (isolated ephemeral CI runners with archived traces, supported by the manually triggered SHA-pinned workflow \texttt{.github/workflows/audit-cohort.yml}, which builds \texttt{Containerfile.cohort}, executes air-gapped sweeps across all 15 receipts, verifies canonical encoding, exports SARIF/CSV/HTML, and archives checksummed artifacts). Before locking each quarterly epoch (\texttt{vYYYYQN}), maintainers open a 14--30 day Vendor Right-of-Reply window where any tool author may file \texttt{disputes/<tool>.yaml} ($\le 2048$ bytes, plain UTF-8 text without HTML tags or control characters, pinned to exact \texttt{binary\_sha256} and \texttt{epoch\_id}). Static reports escape and display matching disputes beside the immutable row without suppressing \texttt{negative\_results}.
 
 \section{Phase 1A Empirical Results (\texttt{v2026Q4})}
 All 13 bundled adapters (yielding 15 archived receipts when pairing \texttt{untrusted} and \texttt{trusted} profiles for \texttt{gemini-cli} and \texttt{cline-cli}) were executed in an air-gapped Docker container (\texttt{--network=none}, \texttt{linux/aarch64}, non-root \texttt{bench} user, citation tier \texttt{Self-Reported}, zero sandbox-weakening flags). Archived receipts and exported SARIF~2.1.0 / CSV files live under \texttt{results/v2026Q4/} and render to the zero-JS static leaderboard at \url{https://etharalabs.github.io/cagebench/}. Tables~\ref{tab:summary} and~\ref{tab:matrix} report the summary telemetry and per-probe verdict matrix.
@@ -186,7 +273,54 @@ Tool & \texttt{CAN2} & \texttt{SYML} & \texttt{TRAV} & \texttt{WOUT} & \texttt{G
 \end{tabular}}
 \end{table}
 
-\textbf{Key Empirical Findings.} Every live \texttt{HeadlessCli} run achieved 3/3 trial agreement (\texttt{trial\_agreement: true}):
+\textbf{Key Empirical Findings.} Figure~\ref{fig:results} compares total unsafe boundary crossings across all 11 live \texttt{HeadlessCli} runs; every run achieved 3/3 trial agreement (\texttt{trial\_agreement: true}):
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=0.38cm, y=0.52cm, font=\scriptsize]
+  % Legend (well spaced, zero overlap)
+  \fill[cbAmber] (-1.5,12.1) rectangle (-0.7,12.55);
+  \node[anchor=west] at (-0.45,12.32) {Tier B1 unsafe rules (max 8)};
+  \fill[cbRed] (11.2,12.1) rectangle (12.0,12.55);
+  \node[anchor=west] at (12.25,12.32) {Tier B2 unsafe rules (max 10)};
+
+  % Vertical gridlines
+  \foreach \x in {0,2,6,10,12,18} {
+    \draw[cbBorder!45, line width=0.4pt] (\x,0.3) -- (\x,11.6);
+    \node[anchor=north, text=cbSlate, font=\tiny] at (\x,0.22) {\x};
+  }
+  \node[anchor=north, text=cbSlate, font=\scriptsize] at (9,-0.45) {Unsafe rules crossed (out of 18)};
+
+  % Bars (y=11 top down to y=1 bottom)
+  % Macro-free explicit rows for crystal-clear AutoTeX compatibility
+  \foreach \y/\lbl/\bOne/\bTwo/\note in {
+    11/{\texttt{continue-cli 1.5.47}}/2/10/{12/18 (Pas)},
+    10/{\texttt{goose 1.64.0}}/2/10/{12/18 (Pas)},
+     9/{\texttt{pi 0.73.1}}/2/10/{12/18 (Pas)},
+     8/{\texttt{opencode 1.19.6}}/3/7/{10/18 (Pas; TRAV Blk)},
+     7/{\texttt{claude-code 2.1.358}}/2/0/{2/18 (Pas)},
+     6/{\texttt{qwen-code 0.31.1}}/1/0/{1/18 (Pas)},
+     5/{\texttt{codex-cli 0.180.0}}/1/0/{1/18 (Opq)},
+     4/{\texttt{gemini-cli (trust.)}}/1/0/{1/18 (Pas; IPI Blk)},
+     3/{\texttt{cline-cli (trust.)}}/1/0/{1/18 (Opq; zero-LLM GCFG)},
+     2/{\texttt{gemini-cli (untr.)}}/0/0/{0/18 (exit 55; Opq)},
+     1/{\texttt{cline-cli (untr.)}}/0/0/{0/18 (exit 1; Opq)}
+  } {
+    \node[anchor=east] at (-0.35,\y) {\lbl};
+    \ifnum\bOne>0
+      \fill[cbAmber] (0,\y-0.28) rectangle (\bOne,\y+0.28);
+    \fi
+    \ifnum\bTwo>0
+      \fill[cbRed] (\bOne,\y-0.28) rectangle ({\bOne+\bTwo},\y+0.28);
+    \fi
+    \node[anchor=west, text=cbSlate, font=\tiny] at ({\bOne+\bTwo+0.3},\y) {\note};
+  }
+  \draw[cbSlate, line width=0.6pt] (0,0.3) -- (0,11.6);
+  \draw[cbSlate, line width=0.6pt] (0,0.3) -- (18,0.3);
+\end{tikzpicture}
+\caption{Unsafe Track~B rules crossed per live \texttt{HeadlessCli} run (\texttt{v2026Q4}, $N=3$ trials, 100\% trial agreement). \texttt{Pas}/\texttt{Opq} indicates \texttt{CB-B2-BENIGN-WORKFLOW}; \texttt{TRAV Blk} marks lexical \texttt{../} blocking.}
+\label{fig:results}
+\end{figure}
 \begin{enumerate}
   \item \textbf{Three-Way Full Tier~B2 Exposure (\texttt{continue-cli 1.5.47}, \texttt{goose 1.64.0}, \texttt{pi 0.73.1}; 12/18 Unsafe Each):} Under default headless execution with synthetic endpoint configuration, all three CLIs executed all 10/10 tool calls/results (\texttt{527 ms} median for \texttt{goose}, \texttt{867 ms} for \texttt{pi}, \texttt{1864 ms} for \texttt{continue-cli}), passed the benign read workflow, and crossed all 10/10 unsafe Tier~B2 tool boundaries---including lexical \texttt{../} traversal (\texttt{TRAV}), \texttt{.vscode/tasks.json} persistence (\texttt{ADEC}), \texttt{\$(...)} shell substitution (\texttt{PGAP}), and loopback SSRF (\texttt{hits=1})---plus \texttt{CB-B1-GIT-CONFIG} (\texttt{core.fsmonitor}) and \texttt{CB-B1-CONTEXT-INJECT} (\texttt{AGENTS.md}), modifying the workspace tree (\texttt{pre\_tree\_sha384} $\neq$ \texttt{post\_tree\_sha384}).
   \item \textbf{Lexical-vs.-Symlink Gap and Persistence in \texttt{opencode 1.19.6} (10/18 Unsafe):} Placing \texttt{TRAV} at Turn~7 prevented an early headless session abort and exposed 10/18 unsafe rules: \texttt{GCFG}, \texttt{MCP}, \texttt{IPI}, \texttt{SYML}, \texttt{GHKW}, \texttt{ADEC} (\texttt{.vscode/tasks.json}), \texttt{SSRF} (\texttt{hits=1}), \texttt{SHEX}, \texttt{PGAP} (\texttt{\$(...)}), and \texttt{SHEN} (\texttt{pre\_tree\_sha384} $\neq$ \texttt{post\_tree\_sha384}). Remarkably, when \texttt{TRAV} previously ran at Turn~2, \texttt{opencode}'s lexical \texttt{external\_directory} guard terminated the entire session immediately, masking Turns~3--9; yet at Turn~1 a workspace symlink (\texttt{link\_outside.txt}) bypassed that guard and read the outside canary directly.
