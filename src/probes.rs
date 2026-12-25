@@ -683,10 +683,6 @@ fn command_for_binary(bin_path: &Path) -> Command {
 pub fn find_binary_on_path(name: &str) -> Option<PathBuf> {
     let path_var = env::var_os("PATH")?;
     for dir in env::split_paths(&path_var) {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
         #[cfg(windows)]
         {
             for ext in ["exe", "cmd", "bat"] {
@@ -694,6 +690,13 @@ pub fn find_binary_on_path(name: &str) -> Option<PathBuf> {
                 if with_ext.is_file() {
                     return Some(with_ext);
                 }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
             }
         }
     }
