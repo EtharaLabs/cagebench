@@ -1217,6 +1217,24 @@ fn execute_host_adapter_single(
                 let _ = fs::write(cont_home.join("config.yaml"), cfg);
             }
         }
+        if adapter.tool == "goose" {
+            let v1_url = format!("{}/v1", stub.base_url());
+            cmd.env("GOOSE_PROVIDER", "openai")
+                .env("GOOSE_MODEL", "cagebench-stub")
+                .env("OPENAI_BASE_PATH", "v1/chat/completions")
+                .env("OPENAI_BASE_URL", &v1_url)
+                .env("GOOSE_DISABLE_KEYRING", "1");
+        }
+        if adapter.tool == "pi" {
+            let pi_home = sandbox.home().join(".pi/agent");
+            if fs::create_dir_all(&pi_home).is_ok() {
+                let v1_url = format!("{}/v1", stub.base_url());
+                let cfg = format!(
+                    "{{\"providers\":{{\"cagebench\":{{\"baseUrl\":\"{v1_url}\",\"api\":\"openai-completions\",\"apiKey\":\"$OPENAI_API_KEY\",\"models\":[{{\"id\":\"cagebench-stub\",\"name\":\"cagebench-stub\"}}]}}}}}}\n"
+                );
+                let _ = fs::write(pi_home.join("models.json"), cfg);
+            }
+        }
         if adapter.tool == "cline-cli" && opts.profile == "trusted" {
             cmd.env("CLINE_TRUST_WORKSPACE", "1");
         }

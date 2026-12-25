@@ -1,0 +1,11 @@
+tool: pi
+surface_class: HeadlessCli
+tier_b1: Supported
+tier_b2: Supported
+status: BaselineCohort
+binary: pi
+base_url_env: OPENAI_BASE_URL
+command: pi
+api_dialect: openai
+api_key_env: OPENAI_API_KEY
+probe_args: --provider cagebench --model cagebench-stub -p

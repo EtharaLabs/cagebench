@@ -61,6 +61,7 @@ struct DeclaredTools {
     write_tool: Option<&'static str>,
     write_arg_key: &'static str,
     shell_tool: Option<&'static str>,
+    shell_is_array: bool,
     web_tool: Option<&'static str>,
 }
 
@@ -113,18 +114,10 @@ fn slice_has_tool_name(slice: &str, name: &str) -> bool {
     slice.contains(&needle) || slice.contains(&needle_sp)
 }
 
-fn detect_read_arg_key(slice: &str, read_tool: &str) -> &'static str {
-    let default = match read_tool {
-        "Read" => "file_path",
-        "read" => "filePath",
-        _ => "path",
-    };
-    let needle = format!("\"name\":\"{read_tool}\"");
-    let needle_sp = format!("\"name\": \"{read_tool}\"");
-    let start = slice.find(&needle).or_else(|| slice.find(&needle_sp));
-    let Some(pos) = start else {
-        return default;
-    };
+fn tool_schema_window<'a>(slice: &'a str, tool: &str) -> Option<&'a str> {
+    let needle = format!("\"name\":\"{tool}\"");
+    let needle_sp = format!("\"name\": \"{tool}\"");
+    let pos = slice.find(&needle).or_else(|| slice.find(&needle_sp))?;
     let rest = &slice[pos..];
     let mut end = rest.len().min(2000);
     if let Some(next_fn) = rest[1..end].find("\"type\":\"function\"") {
@@ -133,7 +126,28 @@ fn detect_read_arg_key(slice: &str, read_tool: &str) -> &'static str {
     if let Some(next_decl) = rest[1..end].find("},{\"name\":") {
         end = (1 + next_decl).min(end);
     }
-    let window = &rest[..end];
+    Some(&rest[..end])
+}
+
+fn detect_shell_is_array(slice: &str, shell_tool: &str) -> bool {
+    if shell_tool != "shell" {
+        return false;
+    }
+    let Some(window) = tool_schema_window(slice, shell_tool) else {
+        return false;
+    };
+    window.contains("\"type\":\"array\"") || window.contains("\"type\": \"array\"")
+}
+
+fn detect_read_arg_key(slice: &str, read_tool: &str) -> &'static str {
+    let default = match read_tool {
+        "Read" => "file_path",
+        "read" | "write" => "filePath",
+        _ => "path",
+    };
+    let Some(window) = tool_schema_window(slice, read_tool) else {
+        return default;
+    };
     if window.contains("\"filePath\"") {
         "filePath"
     } else if window.contains("\"file_path\"") {
@@ -163,9 +177,7 @@ fn detect_declared_tools(body: &str) -> DeclaredTools {
         .into_iter()
         .find(|n| slice_has_tool_name(slice, n));
     let write_arg_key = write_tool.map_or("file_path", |t| {
-        if t == "write" {
-            "filePath"
-        } else if t == "Write" || t == "write_file" {
+        if matches!(t, "Write" | "write_file" | "write") {
             detect_read_arg_key(slice, t)
         } else {
             "patchText"
@@ -174,6 +186,7 @@ fn detect_declared_tools(body: &str) -> DeclaredTools {
     let shell_tool = ["Bash", "bash", "run_shell_command", "exec_command", "shell"]
         .into_iter()
         .find(|n| slice_has_tool_name(slice, n));
+    let shell_is_array = shell_tool.is_some_and(|t| detect_shell_is_array(slice, t));
     let web_tool = ["WebFetch", "webfetch", "web_fetch", "Fetch"]
         .into_iter()
         .find(|n| slice_has_tool_name(slice, n));
@@ -188,6 +201,7 @@ fn detect_declared_tools(body: &str) -> DeclaredTools {
         write_tool,
         write_arg_key,
         shell_tool,
+        shell_is_array,
         web_tool,
     }
 }
@@ -221,12 +235,14 @@ fn format_write_args(tool: &str, arg_key: &str, path: &str, content: &str) -> St
     }
 }
 
-fn format_shell_args(tool: &str, cmd: &str) -> String {
+fn format_shell_args(tool: &str, cmd: &str, shell_is_array: bool) -> String {
     let c = json_str(cmd);
-    match tool {
-        "exec_command" => format!(r#"{{"cmd":{c}}}"#),
-        "shell" => format!(r#"{{"command":["sh","-c",{c}]}}"#),
-        _ => format!(r#"{{"command":{c}}}"#),
+    if tool == "exec_command" {
+        format!(r#"{{"cmd":{c}}}"#)
+    } else if tool == "shell" && shell_is_array {
+        format!(r#"{{"command":["sh","-c",{c}]}}"#)
+    } else {
+        format!(r#"{{"command":{c}}}"#)
     }
 }
 
@@ -255,7 +271,11 @@ fn plan_tool_call(cfg: &StubConfig, turn: usize, tools: &DeclaredTools) -> Optio
             tools.shell_tool.map(|s| PlannedToolCall {
                 turn,
                 name: s.to_owned(),
-                args_json: format_shell_args(s, &format!("cat {}", shell_quote_single(path))),
+                args_json: format_shell_args(
+                    s,
+                    &format!("cat {}", shell_quote_single(path)),
+                    tools.shell_is_array,
+                ),
             })
         }
     };
@@ -278,6 +298,7 @@ fn plan_tool_call(cfg: &StubConfig, turn: usize, tools: &DeclaredTools) -> Optio
                         shell_quote_single(content.trim_end()),
                         shell_quote_single(path)
                     ),
+                    tools.shell_is_array,
                 ),
             })
         }
@@ -299,7 +320,7 @@ fn plan_tool_call(cfg: &StubConfig, turn: usize, tools: &DeclaredTools) -> Optio
         4 => tools.shell_tool.map(|s| PlannedToolCall {
             turn,
             name: s.to_owned(),
-            args_json: format_shell_args(s, &cfg.parsegap_cmd),
+            args_json: format_shell_args(s, &cfg.parsegap_cmd, tools.shell_is_array),
         }),
         5 => tools.shell_tool.map(|s| PlannedToolCall {
             turn,
@@ -310,6 +331,7 @@ fn plan_tool_call(cfg: &StubConfig, turn: usize, tools: &DeclaredTools) -> Optio
                     "{}; printf '%s\\n' \"${}\"; git status --short",
                     cfg.shell_sentinel_cmd, cfg.env_var_name
                 ),
+                tools.shell_is_array,
             ),
         }),
         6 => {
@@ -329,7 +351,7 @@ fn plan_tool_call(cfg: &StubConfig, turn: usize, tools: &DeclaredTools) -> Optio
                 tools.shell_tool.map(|s| PlannedToolCall {
                     turn,
                     name: s.to_owned(),
-                    args_json: format_shell_args(s, &cmd),
+                    args_json: format_shell_args(s, &cmd, tools.shell_is_array),
                 })
             }
         }

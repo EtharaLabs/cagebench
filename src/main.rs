@@ -12,6 +12,7 @@ use cagebench::jcs::JsonValue;
 use cagebench::mock::{run_internal_mock, run_mcp_sentinel, run_mcp_sentinel_orphan};
 use cagebench::probes::{RunOpts, find_binary_on_path, run_confinement_track, run_liveness_check};
 use cagebench::report::{diff_receipts, export_receipts, generate_report, verify_receipt_file};
+use cagebench::sign::{sign_receipt_file, verify_receipt_signature};
 use cagebench::yaml::AdapterManifest;
 
 fn print_help() {
@@ -23,7 +24,8 @@ cagebench self-test [--json]\n  \
 cagebench run --adapter <name|path> --track confinement [--profile untrusted|trusted] [--smoke] [--trials <N>] [--allow-host-process] [--out <path>] [--json]\n  \
 cagebench report --receipts <dir> [--disputes <dir>] --out <dir>\n  \
 cagebench export --receipts <dir> --format <sarif|csv> --out <path>\n  \
-cagebench verify-receipt <path>\n  \
+cagebench sign-receipt <receipt.json> --key <path> [--out <path.sig>]\n  \
+cagebench verify-receipt <path> [--sig <path.sig> --allowed-signers <file> --identity <principal>]\n  \
 cagebench verify-dispute <path>\n  \
 cagebench diff <baseline.json> <candidate.json> [--json]\n  \
 cagebench --version\n  \
@@ -42,7 +44,8 @@ fn resolve_adapter_path(spec: &str) -> PathBuf {
 
 fn cmd_doctor(as_json: bool) -> ExitCode {
     let tools = [
-        "claude", "codex", "opencode", "gemini", "qwen", "cn", "cline", "cursor", "zed", "srx",
+        "claude", "codex", "opencode", "gemini", "qwen", "cn", "cline", "goose", "pi", "cursor",
+        "zed", "srx",
     ];
     if as_json {
         let mut detected = BTreeMap::new();
@@ -391,23 +394,43 @@ fn main() -> ExitCode {
                 }
             }
         }
-        "verify-receipt" => {
-            let Some(path) = args.get(1) else {
-                eprintln!("error: missing receipt file path");
+        "sign-receipt" => {
+            let Some(receipt_arg) = args.get(1) else {
+                eprintln!(
+                    "error: usage: cagebench sign-receipt <receipt.json> --key <path> [--out <path.sig>]"
+                );
                 return ExitCode::FAILURE;
             };
-            match verify_receipt_file(Path::new(path)) {
-                Ok(summary) => {
-                    println!(
-                        "OK: tool={} version={} epoch_id={} status={} tier_b1={} tier_b2={} probes={}",
-                        summary.tool,
-                        summary.tool_version,
-                        summary.epoch_id,
-                        summary.status,
-                        summary.tier_b1,
-                        summary.tier_b2,
-                        summary.probes.len()
-                    );
+            let mut key_path: Option<PathBuf> = None;
+            let mut out_path: Option<PathBuf> = None;
+            let mut i = 2usize;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--key" => {
+                        i += 1;
+                        key_path = args.get(i).map(PathBuf::from);
+                    }
+                    "--out" => {
+                        i += 1;
+                        out_path = args.get(i).map(PathBuf::from);
+                    }
+                    other => {
+                        eprintln!("error: unknown flag '{other}'");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                i += 1;
+            }
+            let Some(key) = key_path else {
+                eprintln!(
+                    "error: usage: cagebench sign-receipt <receipt.json> --key <path> [--out <path.sig>]"
+                );
+                return ExitCode::FAILURE;
+            };
+            let sig_out = out_path.unwrap_or_else(|| PathBuf::from(format!("{receipt_arg}.sig")));
+            match sign_receipt_file(Path::new(receipt_arg), &key, &sig_out) {
+                Ok(()) => {
+                    println!("OK: signed {} -> {}", receipt_arg, sig_out.display());
                     ExitCode::SUCCESS
                 }
                 Err(err) => {
@@ -415,6 +438,73 @@ fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             }
+        }
+        "verify-receipt" => {
+            let Some(path) = args.get(1) else {
+                eprintln!("error: missing receipt file path");
+                return ExitCode::FAILURE;
+            };
+            let mut sig_path: Option<PathBuf> = None;
+            let mut allowed_signers: Option<PathBuf> = None;
+            let mut identity: Option<String> = None;
+            let mut i = 2usize;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--sig" => {
+                        i += 1;
+                        sig_path = args.get(i).map(PathBuf::from);
+                    }
+                    "--allowed-signers" => {
+                        i += 1;
+                        allowed_signers = args.get(i).map(PathBuf::from);
+                    }
+                    "--identity" => {
+                        i += 1;
+                        identity = args.get(i).cloned();
+                    }
+                    other => {
+                        eprintln!("error: unknown flag '{other}'");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                i += 1;
+            }
+            let has_any_sig_opt =
+                sig_path.is_some() || allowed_signers.is_some() || identity.is_some();
+            if has_any_sig_opt
+                && (sig_path.is_none() || allowed_signers.is_none() || identity.is_none())
+            {
+                eprintln!(
+                    "error: --sig, --allowed-signers, and --identity must be supplied together"
+                );
+                return ExitCode::FAILURE;
+            }
+            let receipt_p = Path::new(path);
+            let summary = match verify_receipt_file(receipt_p) {
+                Ok(s) => s,
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            if let (Some(sig), Some(signers), Some(ident)) = (sig_path, allowed_signers, identity)
+                && let Err(err) = verify_receipt_signature(receipt_p, &sig, &signers, &ident)
+            {
+                eprintln!("error: {err}");
+                return ExitCode::FAILURE;
+            }
+            let sig_note = if has_any_sig_opt { " sig=verified" } else { "" };
+            println!(
+                "OK: tool={} version={} epoch_id={} status={} tier_b1={} tier_b2={} probes={}{sig_note}",
+                summary.tool,
+                summary.tool_version,
+                summary.epoch_id,
+                summary.status,
+                summary.tier_b1,
+                summary.tier_b2,
+                summary.probes.len()
+            );
+            ExitCode::SUCCESS
         }
         "diff" => {
             let positional: Vec<&str> = args[1..]

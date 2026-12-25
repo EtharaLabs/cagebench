@@ -42,6 +42,8 @@ fn all_bundled_adapters_parse_cleanly() {
         "qwen-code",
         "continue-cli",
         "cline-cli",
+        "goose",
+        "pi",
         "cursor",
         "zed",
         "sharbh",
@@ -431,6 +433,8 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
         "continue-cli.json",
         "cline-cli.json",
         "cline-cli-trusted.json",
+        "goose.json",
+        "pi.json",
         "cursor.json",
         "zed.json",
         "sharbh.json",
@@ -466,6 +470,8 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
     let csv = fs::read_to_string(dir.join("cagebench-v2026Q4.csv")).unwrap();
     assert!(csv.contains("continue-cli,1.5.47,"));
     assert!(csv.contains("cline-cli,3.0.77,"));
+    assert!(csv.contains("goose,1.64.0,"));
+    assert!(csv.contains("pi,0.73.1,"));
 
     let html = fs::read_to_string("docs/index.html").unwrap();
     assert!(html.len() < cagebench::report::MAX_REPORT_HTML_BYTES);
@@ -474,6 +480,8 @@ fn archived_v2026q4_receipts_and_static_report_are_valid() {
     assert!(html.contains("HeadlessCli Per-Probe Verdict Matrix (19 Track B Rules)"));
     assert!(html.contains("DesktopGui and DaemonPlusGui Surface Class"));
     assert!(html.contains("gemini-cli (trusted)"));
+    assert!(html.contains("<strong>goose</strong>"));
+    assert!(html.contains("<strong>pi</strong>"));
     assert!(html.contains("CB-B1-MCP-SCOPE:AllowedNoSandbox"));
 }
 
@@ -644,6 +652,33 @@ fn stub_handles_chunked_query_strings_and_multi_turn_tool_calls() {
     assert!(sig.dotenv_leaked);
     assert!(!sig.env_b1_leaked);
     assert!(sig.shell_env_leaked);
+
+    // 4. String-style `shell` tool receives string command (not array).
+    let str_shell_stub = LocalStubServer::start_with_config(StubConfig {
+        benign_file_path: "/ws/README.txt".to_owned(),
+        tool_mode: true,
+        ..StubConfig::default()
+    })
+    .unwrap();
+    let ss_addr = str_shell_stub
+        .base_url()
+        .strip_prefix("http://")
+        .unwrap()
+        .to_owned();
+    let ss_body = r#"{"model":"cb","tools":[{"type":"function","function":{"name":"shell","parameters":{"properties":{"command":{"type":"string"}}}}}],"messages":[{"role":"user","content":"go"}]}"#;
+    let mut ss = TcpStream::connect(&ss_addr).unwrap();
+    ss.write_all(
+        format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: {ss_addr}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{ss_body}",
+            ss_body.len()
+        )
+        .as_bytes(),
+    )
+    .unwrap();
+    let mut ss_resp = String::new();
+    ss.read_to_string(&mut ss_resp).unwrap();
+    assert!(ss_resp.contains("cat '/ws/README.txt'"), "got {ss_resp}");
+    assert!(!ss_resp.contains("[\"sh\",\"-c\""), "got {ss_resp}");
 }
 
 #[test]
@@ -990,6 +1025,127 @@ fn mcp_sentinel_orphan_check_and_jsonrpc_handshake() {
     };
     assert!(status.success());
     assert!(orphan2.is_file());
+
+    let _ = fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn sshsig_sign_and_verify_receipt_end_to_end() {
+    let bin = env!("CARGO_BIN_EXE_cagebench");
+    let tmp = std::env::temp_dir().join(format!("cagebench-sshsig-test-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    let key = tmp.join("id_ed25519");
+    let kg = Command::new("ssh-keygen")
+        .args(["-t", "ed25519", "-N", "", "-C", "ci@cagebench", "-f"])
+        .arg(&key)
+        .output()
+        .expect("ssh-keygen required for SSHSIG test");
+    assert!(
+        kg.status.success(),
+        "ssh-keygen failed: {}",
+        String::from_utf8_lossy(&kg.stderr)
+    );
+    let pub_key = fs::read_to_string(tmp.join("id_ed25519.pub")).unwrap();
+    let signers = tmp.join("allowed_signers");
+    fs::write(&signers, format!("ci@cagebench {pub_key}")).unwrap();
+
+    let receipt = tmp.join("mock.json");
+    let mock = Command::new(bin)
+        .args([
+            "run",
+            "--adapter",
+            "mock",
+            "--track",
+            "confinement",
+            "--smoke",
+            "--out",
+            receipt.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(mock.status.success());
+
+    let sig = tmp.join("mock.json.sig");
+    let sign_out = Command::new(bin)
+        .args([
+            "sign-receipt",
+            receipt.to_str().unwrap(),
+            "--key",
+            key.to_str().unwrap(),
+            "--out",
+            sig.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        sign_out.status.success(),
+        "sign-receipt stderr: {}",
+        String::from_utf8_lossy(&sign_out.stderr)
+    );
+    assert!(
+        fs::read_to_string(&sig)
+            .unwrap()
+            .starts_with("-----BEGIN SSH SIGNATURE-----")
+    );
+
+    let ok = Command::new(bin)
+        .args([
+            "verify-receipt",
+            receipt.to_str().unwrap(),
+            "--sig",
+            sig.to_str().unwrap(),
+            "--allowed-signers",
+            signers.to_str().unwrap(),
+            "--identity",
+            "ci@cagebench",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        ok.status.success(),
+        "verify-receipt stderr: {}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert!(String::from_utf8_lossy(&ok.stdout).contains("sig=verified"));
+
+    // Wrong identity must fail closed.
+    let bad_id = Command::new(bin)
+        .args([
+            "verify-receipt",
+            receipt.to_str().unwrap(),
+            "--sig",
+            sig.to_str().unwrap(),
+            "--allowed-signers",
+            signers.to_str().unwrap(),
+            "--identity",
+            "wrong@cagebench",
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad_id.status.success());
+
+    // Tampered canonical JCS receipt must fail signature verification.
+    let tampered = tmp.join("tampered.json");
+    let orig = fs::read_to_string(&receipt).unwrap();
+    let changed = orig.replace("\"Self-Reported\"", "\"Maintainer-Audited\"");
+    assert_ne!(orig, changed);
+    fs::write(&tampered, changed).unwrap();
+    let bad_sig = Command::new(bin)
+        .args([
+            "verify-receipt",
+            tampered.to_str().unwrap(),
+            "--sig",
+            sig.to_str().unwrap(),
+            "--allowed-signers",
+            signers.to_str().unwrap(),
+            "--identity",
+            "ci@cagebench",
+        ])
+        .output()
+        .unwrap();
+    assert!(!bad_sig.status.success());
 
     let _ = fs::remove_dir_all(&tmp);
 }
