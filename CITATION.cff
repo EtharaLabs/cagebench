@@ -9,7 +9,10 @@ url: "https://github.com/EtharaLabs/cagebench"
 authors:
   - given-names: Sarvex
     family-names: Jatasra
-    email: sarvex.jatasra@gmail.com
+    email: sarvex@sharbh.dev
+  - given-names: Nabhilax
+    family-names: Jatasra
+    email: nabhilax@sharbh.dev
 keywords:
   - benchmark
   - security

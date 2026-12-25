@@ -1,6 +1,6 @@
 # cagebench Trademark Policy
 
-Copyright 2026 Sarvex Jatasra
+Copyright 2026 Sarvex Jatasra and Nabhilax Jatasra
 
 ## Scope
 
@@ -16,4 +16,4 @@ Dataset and technical report files are licensed under `CC-BY-4.0` (`LICENSE-DATA
 
 ## Contact
 
-Trademark questions: `sarvex.jatasra@gmail.com`.
+Trademark questions: `sarvex@sharbh.dev`, `nabhilax@sharbh.dev`.

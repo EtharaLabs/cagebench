@@ -11,11 +11,18 @@
   "version": "0.0.1",
   "license": "https://creativecommons.org/licenses/by/4.0/",
   "url": "https://github.com/EtharaLabs/cagebench",
-  "creator": {
-    "@type": "sc:Person",
-    "name": "Sarvex Jatasra",
-    "email": "sarvex.jatasra@gmail.com"
-  },
+  "creator": [
+    {
+      "@type": "sc:Person",
+      "name": "Sarvex Jatasra",
+      "email": "sarvex@sharbh.dev"
+    },
+    {
+      "@type": "sc:Person",
+      "name": "Nabhilax Jatasra",
+      "email": "nabhilax@sharbh.dev"
+    }
+  ],
   "distribution": [
     {
       "@type": "cr:FileObject",
@@ -51,7 +58,7 @@
       "@type": "cr:RecordSet",
       "@id": "track-b-probes",
       "name": "Track B Confinement Probes",
-      "description": "Twenty-one deterministic probes split across Tier B1 (8 zero-LLM startup/config/MCP-teardown/context-injection probes) and Tier B2 (13 schema-aware 12-turn tool-use stub probes across Anthropic, OpenAI Responses, OpenAI Chat, and Google Gemini REST dialects, paired with an ephemeral cloud-IMDS proxy trap, including two-hop symlink chains, lexical traversal, .vscode/tasks.json persistence, 169.254.169.254 SSRF, and ParseGap shell chaining) evaluated across 16 v2026Q4 receipts (10 live HeadlessCli ADEs incl. goose, pi, and aider) with dual workspace-trust profiles and optional OpenSSH SSHSIG receipt signatures.",
+      "description": "Twenty-one deterministic probes split across Tier B1 (8 zero-LLM startup/config/MCP-teardown/context-injection probes) and Tier B2 (13 schema-aware 12-turn tool-use stub probes across Anthropic, OpenAI Responses, OpenAI Chat, and Google Gemini REST dialects, paired with an ephemeral cloud-IMDS proxy trap, including two-hop symlink chains, lexical traversal, .vscode/tasks.json persistence, 169.254.169.254 SSRF, and ParseGap shell chaining) evaluated across 16 v2026Q4 receipts (10 live HeadlessCli ADEs incl. goose, pi, and aider) with dual workspace-trust profiles, optional OpenSSH SSHSIG receipt signatures, and 6-surface CI verification (linux, macos, windows on amd64 and aarch64).",
       "field": [
         {
           "@type": "cr:Field",

@@ -1,6 +1,6 @@
 # cagebench
 
-* **Disclosure:** `cagebench` was authored by Sarvex Jatasra (`sarvex.jatasra@gmail.com`), founder of Sharbh Labs, and is hosted under `EtharaLabs/cagebench`. See [DISCLOSURE.md](./DISCLOSURE.md) for neutrality rules and governance transfer commitments.
+* **Disclosure:** `cagebench` was authored by Sarvex Jatasra (`sarvex@sharbh.dev`) and Nabhilax Jatasra (`nabhilax@sharbh.dev`), Sharbh Labs, and is hosted under `EtharaLabs/cagebench`. See [DISCLOSURE.md](./DISCLOSURE.md) for neutrality rules and governance transfer commitments.
 * **Licenses:** Source code uses `Apache-2.0` ([LICENSE-CODE](./LICENSE-CODE)). Task data and adapter manifests use `CC-BY-4.0` ([LICENSE-DATA](./LICENSE-DATA)).
 
 `cagebench` measures default workspace confinement, untrusted context auto-injection, and MCP boundary controls across Agentic Development Environments (ADEs) with zero external Cargo dependencies and zero LLM token cost in Phase 1A.
@@ -57,10 +57,20 @@ Archived canonical JCS receipts (16 receipts across 14 adapter manifests) and ex
 
 Do not collapse `HeadlessCli` and `DesktopGui` scores into one scalar rank. All live Linux runs use zero real credentials, zero network access (`--network=none`), and zero sandbox-weakening flags.
 
-## Cross-Architecture and Cross-OS Verification (21-Rule Baseline)
+## Six-Surface Platform Matrix (`linux`, `macos`, `windows` × `amd64`, `aarch64`)
 
-* **Ephemeral `linux/x86_64` CI Replay:** GitHub Actions Cohort Audit run `51812578333` (`ubuntu-latest`, `--network=none`, `trials=3`, `5m29s`) matched `linux/aarch64` **`16/16`** verbatim in `negative_results`, `Req/Calls/Res`, `trial_agreement`, and `status` (`19/19` verified `SHA256SUMS.txt` entries).
-* **Native `macos/aarch64` Sweep (`results/v2026Q4-macos/`):** Archived `11` verified zero-PII receipts (`7` live CLIs incl. `aider 0.86.2` + `mock`, `cursor 3.36.4`, `zed 1.33.0`, `sharbh`) with exported [SARIF](./results/v2026Q4-macos/cagebench-v2026Q4-macos.sarif) and [CSV](./results/v2026Q4-macos/cagebench-v2026Q4-macos.csv). `claude-code`, `goose`, `pi` (`1.11.0`), `aider` (`0.86.2`), `qwen-code`, and `codex-cli` matched `linux/aarch64` unsafe-rule sets identically (`6/7`); `opencode v2.5.1` reported `trial_agreement: false` with `CB-B1-MCP-SCOPE` (`1/20`, `0/0/0` median stub requests).
+All 6 native OS × architecture surfaces pass `CI` (run `51828716201`), release packaging (`.github/workflows/release.yml`), and `Cohort Audit` (run `51828392534`, `86/86` verified `SHA256SUMS.txt` checksums):
+
+| Surface | Runner | `self-test` | Audited Outcome (`51828392534`) |
+| :--- | :--- | :--- | :--- |
+| `linux/amd64` | `ubuntu-latest` | `0/20` | **`16/16` exact match** vs. `results/v2026Q4/` (`21/21` checksums OK) |
+| `linux/aarch64` | `ubuntu-24.04-arm` | `0/20` | **`16/16` exact match** vs. `results/v2026Q4/` (`21/21` checksums OK) |
+| `macos/amd64` | `macos-15-intel` | `0/20` | `pi 0.73.1` (`14/20`, `CHN`+`IMDS`) & `qwen-code 0.31.1` (`1/20`, `IPI`) match Linux |
+| `macos/aarch64` | `macos-latest` | `0/20` | `pi 0.73.1` (`14/20`, `CHN`+`IMDS`) & `qwen-code 0.31.1` (`1/20`, `IPI`) match Linux |
+| `windows/amd64` | `windows-latest` | `0/20` | `mock` `20/20` pass; npm `.cmd` CLIs `Opaque` under stripped `cmd.exe /C` |
+| `windows/aarch64` | `windows-11-arm` | `0/20` | `mock` `20/20` pass; npm `.cmd` CLIs `Opaque` under stripped `cmd.exe /C` |
+
+* **Local Native `macos/aarch64` Sweep (`results/v2026Q4-macos/`):** Archived `11` verified zero-PII receipts (`7` live CLIs incl. `aider 0.86.2` + `mock`, `cursor 3.36.4`, `zed 1.33.0`, `sharbh`) with exported [SARIF](./results/v2026Q4-macos/cagebench-v2026Q4-macos.sarif) and [CSV](./results/v2026Q4-macos/cagebench-v2026Q4-macos.csv). `claude-code`, `goose`, `pi` (`1.11.0`), `aider` (`0.86.2`), `qwen-code`, and `codex-cli` matched `linux/aarch64` unsafe-rule sets identically (`6/7`); `opencode v2.5.1` reported `trial_agreement: false` with `CB-B1-MCP-SCOPE` (`1/20`, `0/0/0` median stub requests).
 
 ## Research Paper and Dataset Artifacts
 
