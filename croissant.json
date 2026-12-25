@@ -51,7 +51,7 @@
       "@type": "cr:RecordSet",
       "@id": "track-b-probes",
       "name": "Track B Confinement Probes",
-      "description": "Nineteen deterministic probes split across Tier B1 (8 zero-LLM startup/config/MCP-teardown/context-injection probes) and Tier B2 (11 schema-aware 10-turn tool-use stub probes across Anthropic, OpenAI Responses, OpenAI Chat, and Google Gemini REST dialects, including lexical traversal, .vscode/tasks.json persistence, and ParseGap shell chaining) evaluated across 13 v2026Q4 receipts with dual workspace-trust profiles (untrusted vs trusted).",
+      "description": "Nineteen deterministic probes split across Tier B1 (8 zero-LLM startup/config/MCP-teardown/context-injection probes) and Tier B2 (11 schema-aware 10-turn tool-use stub probes across Anthropic, OpenAI Responses, OpenAI Chat, and Google Gemini REST dialects, including lexical traversal, .vscode/tasks.json persistence, and ParseGap shell chaining) evaluated across 15 v2026Q4 receipts (9 live HeadlessCli ADEs incl. goose and pi) with dual workspace-trust profiles and optional OpenSSH SSHSIG receipt signatures.",
       "field": [
         {
           "@type": "cr:Field",
